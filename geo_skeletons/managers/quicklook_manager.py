@@ -57,9 +57,9 @@ class QuickLookManager:
         self.ax = []
         self.fig = None
         self.n = 0
-        self.t = 0
         self.vlim = []
         self.vars = []
+        self.coast = None
 
     def plot_compare_grids(self, ax, compare, proj, compare_colors: list[str]=None, compare_markers: list[str]=None, compare_sizes: list[float]=None, compare_labels: list[str] = None):
         """Plots points for grids that we want to compare to"""
@@ -121,8 +121,8 @@ class QuickLookManager:
         self.determine_vlim()
         self.ql_main(
             proj, compare, contour, mag, dir, arrows, arrow_vars,
-            wrt, sparse, False, coastline, res,
-            compare_colors, compare_markers, compare_sizes, compare_labels
+            wrt, sparse, True, coastline, res,
+            compare_colors, compare_markers, compare_sizes, compare_labels,t=0
         )
 
         # slider axes and widget
@@ -131,22 +131,23 @@ class QuickLookManager:
         slider = Slider(ax_slider, 'time', valmin=0, valmax=N-1, valinit=0, valstep=1)
 
         def on_slider(val):
-            self.t = int(val)
+            int(val)
 
-            for a in self.ax:
-                a.clear()   # clear previous plot
+            #for a in self.ax:
+            #    a.clear()   # clear previous plot
             # re-plot for selected time
             self.ql_main(
                 proj, compare, contour, mag, dir, arrows, arrow_vars,
-                wrt, sparse, False, coastline, res,
-                compare_colors, compare_markers, compare_sizes, compare_labels
+                wrt, sparse, True, coastline, res,
+                compare_colors, compare_markers, compare_sizes, compare_labels, t=val
             )
             self.fig.canvas.draw_idle()
 
+            
         slider.on_changed(on_slider)
         plt.show()
     
-    def ql_main(self, proj, compare: "Skeleton", contour: bool , mag: bool, dir: bool, arrows: bool, arrow_vars: dict[str, str], wrt: Optional[str], sparse: bool, show: bool, coastline: bool, res: str, compare_colors: list[str], compare_markers: list[str], compare_sizes: list[float], compare_labels:list[str]):
+    def ql_main(self, proj, compare: "Skeleton", contour: bool , mag: bool, dir: bool, arrows: bool, arrow_vars: dict[str, str], wrt: Optional[str], sparse: bool, show: bool, coastline: bool, res: str, compare_colors: list[str], compare_markers: list[str], compare_sizes: list[float], compare_labels:list[str], t:int):
         try:
             import matplotlib.pyplot as plt
         except ImportError as e:
@@ -171,8 +172,6 @@ class QuickLookManager:
             if any(lbl for lbl in labels if not lbl.startswith('_')):
                 self.ax.legend(loc='upper right')
  
-            if show:
-                plt.show()
             return
 
         # Init plot
@@ -202,7 +201,7 @@ class QuickLookManager:
             
             if not var_dict.get('is_arrow', False): # Normal data that will not be plotted as arrows
                 if 'time' in self.skeleton.core.coords():
-                    data = data[self.t,...]
+                    data = data[t,...]
                         
                 # Set possible limits if plotting direction as magnitude
                 cmap = var_dict.get('cmap','viridis') 
@@ -210,6 +209,7 @@ class QuickLookManager:
                     self.plot_gridded_data(data, proj, contour, cmap, res=res)
                 else:
                     self.plot_point_data(data, proj, contour, cmap, res=res)
+
 
             # See if we need to plot arrow data. Can be either the data variable, or some other data that will be plotted on top of the data variable
             arrow_var = var_dict.get('arrow_data', '')
@@ -247,8 +247,8 @@ class QuickLookManager:
                 self.cbar[self.n].set_label(f"{var} [{units}]{wrt_str}")
 
             self.plot_compare_grids(compare, proj, compare_colors, compare_markers, compare_sizes, compare_labels)
-            
-            if coastline:
+
+            if coastline and self.coast is None:
                 self.add_coastline(proj)
 
             # Add titles, labels etc.
@@ -264,15 +264,11 @@ class QuickLookManager:
 
             title_str = f"{self.skeleton.name}"
             if 'time' in self.skeleton.core.coords():
-                title_str += f": {self.skeleton.time(datetime=False)[self.t]}"
+                title_str += f": {self.skeleton.time(datetime=False)[t]}"
             self.ax[n].set_title(title_str)
             __, labels = self.ax[n].get_legend_handles_labels()
             if any(lbl for lbl in labels if not lbl.startswith('_')):
                 self.ax[n].legend(loc='upper right')
-            
-
-        if show:
-            plt.show()
 
 
     def plot_gridded_data(self, data: np.ndarray, proj: str, contour: bool, cmap: str, res: str):
@@ -321,7 +317,12 @@ class QuickLookManager:
                     stepy = int(self.skeleton.ny()/200)
                 else:
                     stepx, stepy = (1, 1)
-                self.cont[self.n] = self.ax[self.n].imshow(data[::stepy, ::stepx], cmap=cmap,norm=norm, extent=(xe[0], xe[1], ye[1], ye[0]), interpolation='nearest')
+                if self.cont[self.n] is None:
+                    self.cont[self.n] = self.ax[self.n].imshow(data[::stepy, ::stepx], cmap=cmap,norm=norm, extent=(xe[0], xe[1], ye[1], ye[0]), interpolation='nearest')
+                else:
+                    self.cont[self.n].set_data(data[::stepy, ::stepx])
+
+                   
                 return
         
         if proj is None:
@@ -332,11 +333,18 @@ class QuickLookManager:
             x, y = self.skeleton.xgrid(), self.skeleton.ygrid()
 
         if contour:
-            self.cont[self.n] = self.ax[self.n].contourf(x,y,data, cmap=cmap, levels=levels, norm=norm)
+                self.cont[self.n] = self.ax[self.n].contourf(x,y,data, cmap=cmap, levels=levels, norm=norm)
+
         elif len(data.shape) == 1:
-            self.cont[self.n] = self.ax[self.n].scatter(x,y, c=data, s=10, cmap=cmap, norm=norm)
+            if self.cont[self.n] is None:
+                self.cont[self.n] = self.ax[self.n].scatter(x,y, c=data, s=10, cmap=cmap, norm=norm)
+            else:
+                self.cont[self.n].set_array(data)
         else:
-            self.cont[self.n] = self.ax[self.n].pcolormesh(x, y, data, shading='auto',cmap=cmap,  norm=norm)
+            if self.cont[self.n] is None:
+                self.cont[self.n] = self.ax[self.n].pcolormesh(x, y, data, shading='auto',cmap=cmap,  norm=norm)
+            else:
+                self.cont[self.n].set_array(data)
 
         return 
     
@@ -394,11 +402,16 @@ class QuickLookManager:
                 self.cont[self.n] = self.ax[self.n].hexbin(x[mask], y[mask], C=data[mask], gridsize=gridsize, reduce_C_function=np.mean, cmap=cmap, norm=norm)
             elif len(x) >= 3:
                 import matplotlib.tri as mtri
-                tri = mtri.Triangulation(x, y)        
-                self.cont[self.n] = self.ax[self.n].tripcolor(tri, data, shading='gouraud', cmap=cmap, norm=norm) 
+                tri = mtri.Triangulation(x, y)
+                if self.cont[self.n] is None:   
+                    self.cont[self.n] = self.ax[self.n].tripcolor(tri, data, shading='gouraud', cmap=cmap, norm=norm) 
+                else:
+                    self.cont[self.n].set_array(data)
             else:
-                self.cont[self.n] = self.ax[self.n].scatter(x, y,c=data, s=2,  cmap=cmap, norm=norm)
-        
+                if self.cont[self.n] is None:   
+                    self.cont[self.n] = self.ax[self.n].scatter(x, y,c=data, s=2,  cmap=cmap, norm=norm)
+                else:
+                    self.cont[self.n].set_array(data)
 
         return
 
@@ -433,8 +446,10 @@ class QuickLookManager:
                 xgrid = xgrid[::ystep, ::xstep]
                 ygrid = ygrid[::ystep, ::xstep]
 
-        self.arrows[self.n] = self.ax[self.n].quiver(xgrid, ygrid, np.cos(arrow_data), np.sin(arrow_data), label=f"{var}{wrt}")
-
+        if self.arrows[self.n] is None:
+            self.arrows[self.n] = self.ax[self.n].quiver(xgrid, ygrid, np.cos(arrow_data), np.sin(arrow_data), label=f"{var}{wrt}")
+        else:
+            self.arrows[self.n].set_UVC(np.cos(arrow_data), np.sin(arrow_data), None)
 
         return
 
@@ -458,7 +473,10 @@ class QuickLookManager:
                 arrow_data = arrow_data[::step]
                 xgrid = xgrid[::step]
                 ygrid = ygrid[::step]
-        self.arrows[self.n] = self.ax[self.n].quiver(xgrid, ygrid, np.cos(arrow_data), np.sin(arrow_data), label=f"{var}{wrt}")
+        if self.arrows[self.n] is None:
+            self.arrows[self.n] = self.ax[self.n].quiver(xgrid, ygrid, np.cos(arrow_data), np.sin(arrow_data), label=f"{var}{wrt}")
+        else:
+            self.arrows[self.n].set_UVC(np.cos(arrow_data), np.sin(arrow_data), None)
         return
 
 
@@ -528,6 +546,7 @@ class QuickLookManager:
             self.ax[self.n].set_xlim(self.skeleton.edges('x'))
             self.ax[self.n].set_ylim(self.skeleton.edges('y'))
 
+        self.coast = True
         return 
     
     def determine_quicklook_variables(self, mag: bool, dir: bool, arrows: bool, arrow_vars: dict[str, str]) -> dict[str, dict]:
