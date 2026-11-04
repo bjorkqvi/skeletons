@@ -1033,6 +1033,32 @@ class Skeleton:
         var_inds = _determine_inds(var_slice, self.get(name))
         return var_inds
 
+    def apply_mask(self, mask: np.ndarray[bool], val, coord: Optional[str] = None) -> None:
+        """Applies a value on a mask defined over a coordinate.
+        
+        mask: boolean mask
+        val: value to set where mask is True
+        coord[optional]: Over which coordinate the mask should be applied (defaults to spatial dimensions)"""
+        coord = coord or 'spatial'
+        
+        if coord == 'spatial':
+            size = self.size(coord)
+        else:
+            raise NotImplementedError(f"apply_mask only implemented for spatial coords for now!")
+            size = self.get(coord).shape
+
+        if size != mask.shape:
+            raise SkeletonError(f"The shape of the mask ({mask.shape}) doesn't fit the shape of '{coord}' ({size})!")
+
+        for var in self.core.data_vars():
+            data = self.get(var)
+            data[mask] = val
+            self.set(var, data)
+
+
+        
+        
+
 
     def sel(self, name: Optional[str] = None, **kwargs) -> "Skeleton":
         """Creates a new Skeleton instance by selecting subsets of the data based on specified criteria.
@@ -2393,6 +2419,62 @@ class Skeleton:
             return ["lon"]
         if "x" in present_spatial_coords:
             return ["x"]
+
+    def to_netcdf(self, filename: str, compile: bool = False, wrt: Optional[str] = None, **kwargs):
+        """Writes the underlying data to a netcdf file.
+
+        This method provides access to the underlying xarray Dataset associated with 
+        the Skeleton. It can optionally add computed magnitudes and directions or 
+        rotate directional data to align with the set coordinate reference system (CRS).
+
+        Args:
+            compile (bool, optional): If `True`, adds computed magnitudes and directional 
+                variables to the Dataset. Note that this operation performs a deep copy 
+                of the data and may be computationally expensive. Defaults to False.
+            wrt (str, optional): If specified, rotates directional variables to align 
+                with the set CRS (e.g., UTM or rotated pole) with respect to the given 
+                coordinate system. Defaults to str.
+
+
+        Notes:
+            - If `compile=True`, the method computes and adds magnitudes and directions 
+            to the Dataset.
+            - If `wrt` is specified, the method applies rotation to directional variables 
+            (e.g., wind directions) based on the set CRS with respect to the given coordinate system."""
+        if self.ds() is None:
+            raise SkeletonError(f"Can't write a netcdf file since there is no data!")
+
+        self.ds(compile=compile, wrt=wrt).to_netcdf(filename, **kwargs)
+
+    def to_pos(self, filename: str, var: Optional[str]=None, proj: Optional[str] = None):
+        """Writes the data to a gmsh pos-file. Only 2D-spatial files can be written.
+        
+        var[str]: The data to be written. No need to specify if only one variable is possible.
+        proj[str]: None, 'xy' or 'lonlat'"""
+        if proj is None:
+            x, y = self.xy(native=True)
+        elif proj == 'xy':
+            x, y = self.xy()
+        elif proj == 'lonlat':
+            x, y = self.lonlat()
+        else:
+            raise ValueError(f"'proj' must be None, 'xy', or 'lonlat', not {proj}!")
+
+        if var is None:
+            vars = self.core.data_vars('spatial', strict=False)
+            vars = list(set(self.core.data_vars('noncoordinate')).intersection(vars))
+            if len(vars) > 1:
+                raise SkeletonError(f"Several spatial variables found ({vars})! Please specifuly with e.g. with var='{vars[0]}' which one to write.")
+            var = vars[0]
+
+        data = self.get(var).ravel()
+
+        with open(filename,'w') as f:
+            f.write(f'View "{var}"'+ ' {\n')
+            for x,y,h in zip(x,y,data):
+                f.write(f"SP({x}, {y}, 0)"+"{" + f"{h}" + "};\n")
+
+            f.write("};\n")
 
     def ds(self, compile: bool = False, wrt: Optional[str] = None) -> Union[xr.Dataset, None]:
         """Returns the underlying xarray Dataset for the Skeleton.
