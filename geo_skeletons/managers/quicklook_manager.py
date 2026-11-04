@@ -94,29 +94,33 @@ class QuickLookManager:
         else:
             cols = int(np.ceil(len(self.vars)**0.5))
             rows = int(np.ceil(len(self.vars)/cols))
-            # self.fig, self.ax = plt.subplots(rows, cols)
+            if 'time' in self.skeleton.core.coords():
+                self.fig = plt.figure(figsize=(12, 8))
+                outer = self.fig.add_gridspec(2, 1, height_ratios=[15, 1], hspace=0.05)
+
+                # top area subdivided into rows x cols for your maps
+                top = outer[0].subgridspec(rows, cols, hspace=0.3, wspace=0.2)
+                axs = []
+                for i in range(rows):
+                    row_axes = []
+                    for j in range(cols):
+                        ax = self.fig.add_subplot(top[i, j])
+                        row_axes.append(ax)
+                    axs.append(row_axes)
+                self.ax = np.array(axs)  # shape (rows, cols)
+
+                # bottom control area (single axes you can hide)
+                ax_controls = self.fig.add_subplot(outer[1])
+                ax_controls.axis('off')
+            else:
+
+                self.fig, self.ax = plt.subplots(rows, cols)
             # plt.subplots_adjust(bottom=0.05)
             # gs = GridSpec(2, 1, height_ratios=[15, 1], hspace=0.05)
             # ax_main = self.fig.add_subplot(gs[0])
             # ax_controls = self.fig.add_subplot(gs[1])
             # ax_controls.axis('off')
-            self.fig = plt.figure(figsize=(12, 8))
-            outer = self.fig.add_gridspec(2, 1, height_ratios=[15, 1], hspace=0.05)
-
-            # top area subdivided into rows x cols for your maps
-            top = outer[0].subgridspec(rows, cols, hspace=0.3, wspace=0.2)
-            axs = []
-            for i in range(rows):
-                row_axes = []
-                for j in range(cols):
-                    ax = self.fig.add_subplot(top[i, j])
-                    row_axes.append(ax)
-                axs.append(row_axes)
-            self.ax = np.array(axs)  # shape (rows, cols)
-
-            # bottom control area (single axes you can hide)
-            ax_controls = self.fig.add_subplot(outer[1])
-            ax_controls.axis('off')
+            
             
             self.ax = np.atleast_1d(self.ax).ravel()
             self.cbar = np.full(len(self.ax), None)
@@ -143,12 +147,15 @@ class QuickLookManager:
         self.vars = self.determine_quicklook_variables(mag, dir, arrows, arrow_vars)
         self.init_plot()
         self.determine_vlim()
+        
         self.ql_main(
             proj, compare, contour, mag, dir, arrows, arrow_vars,
             wrt, sparse, True, coastline, res,
             compare_colors, compare_markers, compare_sizes, compare_labels,t=0
         )
-
+        if not 'time' in self.skeleton.core.coords():
+            plt.show()
+            return
         # slider axes and widget
         left = 0.15; width = 0.7; slider_h = 0.05
         ax_slider = self.fig.add_axes([left, 0.06, width, slider_h*0.6])
