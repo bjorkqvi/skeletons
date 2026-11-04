@@ -281,7 +281,10 @@ class QuickLookManager:
                         units += ' from'
                 else:
                     units = '?'
-                self.cbar[self.n].set_label(f"{var} [{units}]{wrt_str}")
+                if self.skeleton.core.is_direction(var) or self.skeleton.core.is_component(var):
+                    self.cbar[self.n].set_label(f"{var} [{units}]{wrt_str}")
+                else:
+                    self.cbar[self.n].set_label(f"{var} [{units}]")
 
             # See if we need to plot arrow data. Can be either the data variable, or some other data that will be plotted on top of the data variable
             arrow_data, arrow_var = self.determine_arrow_data(var, var_dict, wrt, t)
@@ -677,8 +680,20 @@ class QuickLookManager:
         Plot quiver plots of directions
         """
         vars: dict[str, dict] = {}
-        if dir and arrows:
+
+        # If you turn off mag, also turn off arrows
+        if mag is False and arrows is None:
+            arrows = False
+
+        # Defaults to True
+        if arrows is None:
+            arrows = True
+
+        if mag is None:
             mag = True
+
+
+        
         
         if mag or dir or arrows:
             for var in self.skeleton.core.magnitudes(): # Every direction is connected to a magnitude

@@ -719,7 +719,7 @@ class Skeleton:
         return points
 
 
-    def quicklook(self, proj: str = None, compare: "Skeleton" = None, contour: bool = False, mag: bool=True, dir: bool=False, arrows: bool=True, arrow_vars: dict[str, str] = None, wrt: Optional[str]=None, sparse: bool=True, show: bool=True, coastline: bool=True, res: str='auto', compare_colors: list[str]=None, compare_markers: list[str]=None, compare_sizes: list[float]=None, compare_labels: list[str]=None) -> None:
+    def quicklook(self, proj: str = None, compare: "Skeleton" = None, contour: bool = False, mag: bool=None, dir: bool=False, arrows: bool=None, arrow_vars: dict[str, str] = None, wrt: Optional[str]=None, sparse: bool=True, show: bool=True, coastline: bool=True, res: str='auto', compare_colors: list[str]=None, compare_markers: list[str]=None, compare_sizes: list[float]=None, compare_labels: list[str]=None) -> None:
         """Generates a quick visualization of the data in the Skeleton instance.
 
         If a time variable is present, the first time instance is displayed. This method 
