@@ -128,15 +128,23 @@ class QuickLookManager:
 
     def determine_vlim(self):
         for var, var_dict in self.vars.items():
-            cmap = var_dict.get('cmap','viridis') 
-            if cmap == 'twilight':
-                if self.skeleton.core.meta_parameter(var).dir_type() in  ['to', 'from']:
-                    self.vlim.append((0, 360))
-                else:
-                    self.vlim.append((-np.pi, np.pi))
+            # cmap = var_dict.get('cmap','viridis') 
+            # if cmap == 'twilight':
+            if self.skeleton.core.meta_parameter(var).dir_type() in  ['to', 'from']:
+                self.vlim.append((0, 360))
+            elif self.skeleton.core.meta_parameter(var).dir_type() == 'math':
+                self.vlim.append((-np.pi, np.pi))
             else:
                 data = self.skeleton.get(var)
-                self.vlim.append((np.nanmin(data), np.nanmax(data)))
+                vmin, vmax = (np.nanmin(data), np.nanmax(data))
+                if self.skeleton.core.is_component(var):
+                    twin_var = self.skeleton.core.find_twin_component(var)
+                    twin_data = self.skeleton.get(twin_var)
+                    vmin = np.minimum(vmin, np.nanmin(twin_data))
+                    vmax = np.maximum(vmax, np.nanmax(twin_data))
+                    vmax = np.maximum(np.abs(vmin), np.abs(vmax))
+                    vmin = -vmax
+                self.vlim.append((vmin, vmax))
             
     def cleanup(self) -> None:
         """Cleans up the instance variables so next plot can start frech"""
@@ -243,6 +251,7 @@ class QuickLookManager:
             # Get data in rigth CRS and create corresponding string
             try:
                 data = self.skeleton.get(var, wrt=wrt, squeeze=False)
+
                 if wrt == 'crs':
                     wrt_str = ' with respect to CRS'
                 elif wrt == 'lonlat':
@@ -393,9 +402,9 @@ class QuickLookManager:
                 
                 if self.cont[self.n] is None:
                     extent = (xe[0], xe[1], ye[0], ye[1])
-                    self.cont[self.n] = self.ax[self.n].imshow(np.flipud(data[::stepy, ::stepx]), cmap=cmap,norm=norm, extent=extent, interpolation='nearest')
+                    self.cont[self.n] = self.ax[self.n].imshow(data[::stepy, ::stepx], cmap=cmap,norm=norm, extent=extent, interpolation='nearest', origin='lower')
                 else:
-                    self.cont[self.n].set_data(np.flipud(data[::stepy, ::stepx]))
+                    self.cont[self.n].set_data(data[::stepy, ::stepx])
 
                    
                 return
@@ -552,13 +561,16 @@ class QuickLookManager:
             if len(arrow_data.shape) == 1:
                 step = np.floor(len(arrow_data)/nr_of_points).astype(int)
                 step = np.maximum(step, 1)
-                arrow_data = arrow_data[::step]
+                if len(arrow_data)==2:
+                    arrow_data = (arrow_data[0][::step],arrow_data[1][::step])
+                else:
+                    arrow_data = (np.cos(arrow_data[::step]), np.sin(arrow_data[::step]))
                 xgrid = xgrid[::step]
                 ygrid = ygrid[::step]
         if self.arrows[self.n] is None:
-            self.arrows[self.n] = self.ax[self.n].quiver(xgrid, ygrid, np.cos(arrow_data), np.sin(arrow_data), label=f"{var}{wrt_str}")
+            self.arrows[self.n] = self.ax[self.n].quiver(xgrid, ygrid, arrow_data[0], arrow_data[1], label=f"{var}{wrt_str}")
         else:
-            self.arrows[self.n].set_UVC(np.cos(arrow_data), np.sin(arrow_data), None)
+            self.arrows[self.n].set_UVC(arrow_data[0], arrow_data[1], None)
         return
 
 
@@ -717,14 +729,27 @@ class QuickLookManager:
                 vars[var] = {}
                 if self.skeleton.core.get(var).dir_type is not None:
                     vars[var] = {'cmap': 'twilight'}
+                elif self.skeleton.core.is_component(var):
+                    vars[var] = {'cmap':'PuOr'}
                 if arrow_vars.get(var) is not None:
                     vars[var] = {'arrow_data': arrow_vars.get(var)}
         
        
         return vars
     
+def component_cmap():
+    from matplotlib.colors import LinearSegmentedColormap, TwoSlopeNorm
+    import matplotlib.pyplot as plt
+    vir = plt.get_cmap('viridis')
+    n = 128
 
+    neg = vir.reversed()(np.linspace(0, 1, n))   # negative side, dark->light
+    pos = vir(np.linspace(0, 1, n))              # positive side, light->dark
+    mid = np.array([[0.95, 0.95, 0.95, 1.0]])    # neutral center (tweak brightness)
 
+    colors = np.vstack([neg, mid, pos])
+    cmap_div = LinearSegmentedColormap.from_list('viridis_div', colors)
+    return cmap_div
     
 def crs_from_utm(utm: tuple[int, str]) -> CRS:
     """Return a pyproj CRS for UTM zone (1..60) and band letter (C..X).
