@@ -59,14 +59,14 @@ class QuickLookManager:
         self.skeleton = skeleton
         self.cleanup()
 
-    def plot_compare_grids(self, ax, compare, proj, compare_colors: list[str]=None, compare_markers: list[str]=None, compare_sizes: list[float]=None, compare_labels: list[str] = None):
+    def plot_compare_grids(self, compare, proj, compare_colors: list[str]=None, compare_markers: list[str]=None, compare_sizes: list[float]=None, compare_labels: list[str] = None):
         """Plots points for grids that we want to compare to"""
         if compare is None:
-            return ax
+            return
 
         if not isinstance(compare, list):
             compare = [compare]
-
+        
         compare_colors = compare_colors or COMPARE_COLORS
         compare_markers = compare_markers or COMPARE_MARKERS
         compare_sizes = compare_sizes or [5]*len(compare)
@@ -82,8 +82,8 @@ class QuickLookManager:
             else:
                 x, y = comp.lonlat()
             
-            ax.scatter(x, y,c=compare_colors[n],s=compare_sizes[n], marker=compare_markers[n],label=compare_labels[n])
-        return ax
+            self.ax[self.n].scatter(x, y,c=compare_colors[n],s=compare_sizes[n], marker=compare_markers[n],label=compare_labels[n])
+        
     def init_plot(self) -> None:
         import matplotlib.pyplot as plt
         from matplotlib.gridspec import GridSpec
@@ -149,6 +149,7 @@ class QuickLookManager:
         self.vars = []
         self.coast_collection = None
         self.coast_added = []
+        self.corners = None
 
     def start(self, proj, compare: "Skeleton", contour: bool , mag: bool, dir: bool, arrows: bool, arrow_vars: dict[str, str], wrt: Optional[str], sparse: bool, show: bool, coastline: bool, res: str, compare_colors: list[str], compare_markers: list[str], compare_sizes: list[float], compare_labels:list[str]):
         import matplotlib.pyplot as plt
@@ -248,8 +249,10 @@ class QuickLookManager:
                     wrt_str = ''
                 elif self.skeleton.core.values_are_projected(var):
                     wrt_str = ' with respect to CRS'
+                    wrt = 'crs'
                 else:
                     wrt_str = ''
+                    wrt = 'lonlat'
             except ProjectionError: # Data can't be rotated
                 data = self.skeleton.get(var, wrt=None, squeeze=False)
                 wrt_str = ''
@@ -323,6 +326,7 @@ class QuickLookManager:
             # Don't request a direction that is computed from components just to use it to compute components for quiver
             x_name = self.skeleton.core.get(arrow_var).x
             y_name = self.skeleton.core.get(arrow_var).y
+
             x_data = self.skeleton.get(x_name, wrt=wrt, squeeze=False)
             y_data = self.skeleton.get(y_name, wrt=wrt, squeeze=False)
             if 'time' in self.skeleton.core.coords():
@@ -410,7 +414,12 @@ class QuickLookManager:
                 self.cont[self.n].set_array(data)
         else:
             if self.cont[self.n] is None:
-                self.cont[self.n] = self.ax[self.n].pcolormesh(x, y, data, shading='auto',cmap=cmap,  norm=norm)
+                if self.corners is None:
+                    Xcorner, Ycorner = centers2d_to_corner_edges(x, y)
+                    self.corners = (Xcorner, Ycorner)
+                else:
+                    Xcorner, Ycorner = self.corners
+                self.cont[self.n] = self.ax[self.n].pcolormesh(Xcorner, Ycorner, data, shading='auto',cmap=cmap,  norm=norm)
             else:
                 self.cont[self.n].set_array(data)
 
@@ -718,3 +727,45 @@ def crs_from_utm(utm: tuple[int, str]) -> CRS:
     epsg_base = 32600 if hemisphere == "N" else 32700
     epsg = epsg_base + zone
     return CRS.from_epsg(epsg)
+
+
+def centers2d_to_corner_edges(xc, yc):
+    """
+    xc, yc: 2D arrays of shape (ny, nx) giving cell centers (projected coords).
+    Returns Xc, Yc arrays of shape (ny+1, nx+1) giving corner coordinates.
+    """
+    xc = np.asarray(xc)
+    yc = np.asarray(yc)
+    ny, nx = xc.shape
+    Xc = np.empty((ny+1, nx+1), dtype=xc.dtype)
+    Yc = np.empty((ny+1, nx+1), dtype=yc.dtype)
+
+    # interior corners: average surrounding 4 centers
+    Xc[1:-1, 1:-1] = 0.25 * (xc[:-1, :-1] + xc[:-1, 1:] + xc[1:, :-1] + xc[1:, 1:])
+    Yc[1:-1, 1:-1] = 0.25 * (yc[:-1, :-1] + yc[:-1, 1:] + yc[1:, :-1] + yc[1:, 1:])
+
+    # edges: average adjacent centers (four-corner average reduces to midpoint for edges)
+    # left/right columns of corners
+    Xc[1:-1, 0]  = 0.5 * (xc[:-1, 0] + xc[1:, 0])
+    Xc[1:-1, -1] = 0.5 * (xc[:-1, -1] + xc[1:, -1])
+    Yc[1:-1, 0]  = 0.5 * (yc[:-1, 0] + yc[1:, 0])
+    Yc[1:-1, -1] = 0.5 * (yc[:-1, -1] + yc[1:, -1])
+
+    # top/bottom rows of corners
+    Xc[0, 1:-1]  = 0.5 * (xc[0, :-1] + xc[0, 1:])
+    Xc[-1, 1:-1] = 0.5 * (xc[-1, :-1] + xc[-1, 1:])
+    Yc[0, 1:-1]  = 0.5 * (yc[0, :-1] + yc[0, 1:])
+    Yc[-1, 1:-1] = 0.5 * (yc[-1, :-1] + yc[-1, 1:])
+
+    # corners (four corner cases): copy nearest center +/- half steps
+    Xc[0, 0]   = xc[0, 0]   - 0.5*(xc[0,1]   - xc[0,0])   - 0.5*(xc[1,0]   - xc[0,0])
+    Xc[0, -1]  = xc[0, -1]  + 0.5*(xc[0,-1]  - xc[0,-2])  - 0.5*(xc[1,-1]  - xc[0,-1])
+    Xc[-1, 0]  = xc[-1, 0]  - 0.5*(xc[-1,1]  - xc[-1,0])  + 0.5*(xc[-1,0]  - xc[-2,0])
+    Xc[-1, -1] = xc[-1, -1] + 0.5*(xc[-1,-1] - xc[-1,-2]) + 0.5*(xc[-1,-1] - xc[-2,-1])
+
+    Yc[0, 0]   = yc[0, 0]   - 0.5*(yc[0,1]   - yc[0,0])   - 0.5*(yc[1,0]   - yc[0,0])
+    Yc[0, -1]  = yc[0, -1]  + 0.5*(yc[0,-1]  - yc[0,-2])  - 0.5*(yc[1,-1]  - yc[0,-1])
+    Yc[-1, 0]  = yc[-1, 0]  - 0.5*(yc[-1,1]  - yc[-1,0])  + 0.5*(yc[-1,0]  - yc[-2,0])
+    Yc[-1, -1] = yc[-1, -1] + 0.5*(yc[-1,-1] - yc[-1,-2]) + 0.5*(yc[-1,-1] - yc[-2,-1])
+
+    return Xc, Yc
