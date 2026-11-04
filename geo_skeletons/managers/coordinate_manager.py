@@ -318,7 +318,7 @@ class CoordinateManager:
 
         return move_time_and_spatial_to_front(coords)
 
-    def masks(self, coord_group: str = "all") -> list[str]:
+    def masks(self, coord_group: str = "all", strict: bool=True) -> list[str]:
         """Returns a list of masks added to a specific coordinate group.
 
         This method retrieves the names of masks that have been added to the Skeleton 
@@ -331,7 +331,7 @@ class CoordinateManager:
                 - `'nonspatial'`: Returns masks not associated with spatial coordinates.
                 - `'grid'`: Returns masks associated with grid coordinates (e.g., `z`, `time`) and spatial coordinates.
                 - `'gridpoint'`: Returns masks associated with grid points (e.g., `frequency`, `direction`).
-
+            strict: bool (default: True): By default all variables with strictly the same coordinate group are returned. If strict=False,the variables with the same coordinates as the requested coord_group is returned.
         Returns:
             list[str]: A list of mask names in the specified coordinate group.
 
@@ -390,27 +390,49 @@ class CoordinateManager:
         if coord_group == "all":
             masks = self._added_masks.values()
         elif coord_group == "nonspatial":
-            masks = [
-                mask
-                for mask in self._added_masks.values()
-                if mask.coord_group != "spatial"
-            ]
+            if strict:
+                masks = [
+                    var
+                    for var in self._added_masks.values()
+                    if var.x.coord_group != "spatial"
+                ]
+            else:
+                masks = [
+                    var
+                    for var in self._added_masks.values()
+                    if self.coords(var.x.coord_group) != self.coords("spatial")
+                ]
         elif coord_group == "grid":
-            masks = [
-                mask
-                for mask in self._added_masks.values()
-                if mask.coord_group in [coord_group, "spatial"]
-            ]
+            if strict:
+                masks = [
+                    var
+                    for var in self._added_masks.values()
+                    if var.x.coord_group in [coord_group, "spatial"]
+                ]
+            else:
+                masks = [
+                    var
+                    for var in self._added_masks.values()
+                    if self.coords(var.x.coord_group) in [self.coords(coord_group), self.coords("spatial")]
+                ]
         else:
-            masks = [
-                mask
-                for mask in self._added_masks.values()
-                if mask.coord_group == coord_group
-            ]
+            if strict:
+                masks = [
+                    var
+                    for var in self._added_masks.values()
+                    if var.x.coord_group == coord_group
+                ]
+            else:
+                masks = [
+                    var
+                    for var in self._added_masks.values()
+                    if self.coords(var.x.coord_group) == self.coords(coord_group)
+                ]
+
 
         return [mask.name for mask in masks]
 
-    def mask_points(self, coord_group: str = "all") -> list[str]:
+    def mask_points(self, coord_group: str = "all", strict: bool = True) -> list[str]:
         """Returns a list of mask points added to a specific coordinate group.
 
         This method retrieves the names of mask points that have been added to the Skeleton 
@@ -423,7 +445,7 @@ class CoordinateManager:
                 - `'nonspatial'`: Returns mask points not associated with spatial coordinates.
                 - `'grid'`: Returns mask points associated with grid coordinates (e.g., `z`, `time`) and spatial coordinates.
                 - `'gridpoint'`: Returns mask points associated with grid points (e.g., `frequency`, `direction`).
-
+            strict: bool (default: True): By default all variables with strictly the same coordinate group are returned. If strict=False,the variables with the same coordinates as the requested coord_group is returned.
         Returns:
             list[str]: A list of mask point names in the specified coordinate group.
 
@@ -482,24 +504,44 @@ class CoordinateManager:
         if coord_group == "all":
             masks = self._added_mask_points.values()
         elif coord_group == "nonspatial":
-            masks = [
-                mask
-                for mask in self._added_mask_points.values()
-                if mask.coord_group != "spatial"
-            ]
+            if strict:
+                masks = [
+                    var
+                    for var in self._added_mask_points.values()
+                    if var.x.coord_group != "spatial"
+                ]
+            else:
+                masks = [
+                    var
+                    for var in self._added_mask_points.values()
+                    if self.coords(var.x.coord_group) != self.coords("spatial")
+                ]
         elif coord_group == "grid":
-            masks = [
-                mask
-                for mask in self._added_mask_points.values()
-                if mask.coord_group in [coord_group, "spatial"]
-            ]
+            if strict:
+                masks = [
+                    var
+                    for var in self._added_mask_points.values()
+                    if var.x.coord_group in [coord_group, "spatial"]
+                ]
+            else:
+                masks = [
+                    var
+                    for var in self._added_mask_points.values()
+                    if self.coords(var.x.coord_group) in [self.coords(coord_group), self.coords("spatial")]
+                ]
         else:
-            masks = [
-                mask
-                for mask in self._added_mask_points.values()
-                if mask.coord_group == coord_group
-            ]
-
+            if strict:
+                masks = [
+                    var
+                    for var in self._added_mask_points.values()
+                    if var.x.coord_group == coord_group
+                ]
+            else:
+                masks = [
+                    var
+                    for var in self._added_mask_points.values()
+                    if self.coords(var.x.coord_group) == self.coords(coord_group)
+                ]
         return [mask.point_name for mask in masks]
 
     def _mask_is_primary(self, name: str) -> bool:
@@ -518,7 +560,7 @@ class CoordinateManager:
                     return mask
         return None
 
-    def data_vars(self, coord_group: str = "noncoordinate") -> list[str]:
+    def data_vars(self, coord_group: str = "noncoordinate", strict: bool=True) -> list[str]:
         """Returns a list of data variables added to a specific coordinate group.
 
         This method retrieves the names of data variables that have been added to the Skeleton 
@@ -535,7 +577,7 @@ class CoordinateManager:
                 - `'gridpoint'`: Returns data variables associated with grid point coordinates 
                 (e.g., `frequency`, `direction`).
                 - `noncoordinate` (default): Returns all added data variables that are not coordinates (e.g. lon/lat). Equivalent to `all` for GriddedSkeletons.
-
+            strict: bool (default: True): By default all variables with strictly the same coordinate group are returned. If strict=False,the variables with the same coordinates as the requested coord_group is returned.
         Returns:
             list[str]: A list of data variable names in the specified coordinate group.
 
@@ -645,28 +687,47 @@ class CoordinateManager:
         if coord_group in ["all", "noncoordinate"]:
             vars = self._added_vars.values()
         elif coord_group == "nonspatial":
-            vars = [
-                var for var in self._added_vars.values() if var.coord_group != "spatial"
-            ]
+            if strict:
+                vars = [
+                    var for var in self._added_vars.values() if var.coord_group != "spatial"
+                ]
+            else:
+                vars = [
+                    var for var in self._added_vars.values() if self.coords(var.coord_group) != self.coords("spatial")
+                ]
         elif coord_group == "grid":
-            vars = [
+            if strict:
+                vars = [
                 var
                 for var in self._added_vars.values()
                 if var.coord_group in [coord_group, "spatial"]
             ]
+            else:
+                vars = [
+                    var
+                    for var in self._added_vars.values()
+                    if self.coords(var.coord_group) in [self.coords(coord_group), self.coords("spatial")]
+                ]
         else:
-            vars = [
-                var
-                for var in self._added_vars.values()
-                if var.coord_group == coord_group
-            ]
+            if strict:
+                vars = [
+                    var
+                    for var in self._added_vars.values()
+                    if var.coord_group == coord_group
+                ]
+            else:
+                vars = [
+                    var
+                    for var in self._added_vars.values()
+                    if self.coords(var.coord_group) == self.coords(coord_group)
+                ]
 
         return_vars = move_time_and_spatial_to_front([var.name for var in vars if var.name])
         if coord_group == 'noncoordinate':
             return_vars = [var for var in return_vars if var not in {'x', 'y', 'lon', 'lat'}]
         return return_vars
     
-    def magnitudes(self, coord_group: str = "all") -> list[str]:
+    def magnitudes(self, coord_group: str = "all", strict: bool = True) -> list[str]:
         """Returns a list of magnitudes that have been added to a specific coordinate group.
 
         This method retrieves the names of magnitude variables associated with a specified 
@@ -681,7 +742,7 @@ class CoordinateManager:
                 - `'grid'`: Returns magnitudes associated with grid coordinates (e.g., `time`, `z`) and spatial coordinates.
                 - `'gridpoint'`: Returns magnitudes associated with grid point coordinates 
                 (e.g., `frequency`, `direction`).
-
+            strict: bool (default: True): By default all variables with strictly the same coordinate group are returned. If strict=False,the variables with the same coordinates as the requested coord_group is returned.
         Returns:
             list[str]: A list of magnitude variable names in the specified coordinate group.
 
@@ -702,27 +763,48 @@ class CoordinateManager:
         if coord_group == "all":
             vars = self._added_magnitudes.values()
         elif coord_group == "nonspatial":
-            vars = [
-                var
-                for var in self._added_magnitudes.values()
-                if var.x.coord_group != "spatial"
-            ]
+            if strict:
+                vars = [
+                    var
+                    for var in self._added_magnitudes.values()
+                    if var.x.coord_group != "spatial"
+                ]
+            else:
+                vars = [
+                    var
+                    for var in self._added_magnitudes.values()
+                    if self.coords(var.x.coord_group) != self.coords("spatial")
+                ]
         elif coord_group == "grid":
-            vars = [
-                var
-                for var in self._added_magnitudes.values()
-                if var.x.coord_group in [coord_group, "spatial"]
-            ]
+            if strict:
+                vars = [
+                    var
+                    for var in self._added_magnitudes.values()
+                    if var.x.coord_group in [coord_group, "spatial"]
+                ]
+            else:
+                vars = [
+                    var
+                    for var in self._added_magnitudes.values()
+                    if self.coords(var.x.coord_group) in [self.coords(coord_group), self.coords("spatial")]
+                ]
         else:
-            vars = [
-                var
-                for var in self._added_magnitudes.values()
-                if var.x.coord_group == coord_group
-            ]
+            if strict:
+                vars = [
+                    var
+                    for var in self._added_magnitudes.values()
+                    if var.x.coord_group == coord_group
+                ]
+            else:
+                vars = [
+                    var
+                    for var in self._added_magnitudes.values()
+                    if self.coords(var.x.coord_group) == self.coords(coord_group)
+                ]
 
         return [var.name for var in vars]
 
-    def directions(self, coord_group: str = "all") -> list[str]:
+    def directions(self, coord_group: str = "all", strict: bool=True) -> list[str]:
         """Returns a list of directions that have been added to a specific coordinate group.
 
         This method retrieves the names of direction variables associated with a specified 
@@ -737,7 +819,7 @@ class CoordinateManager:
                 - `'grid'`: Returns directions associated with grid coordinates (e.g., `time`, `z`) and spatial coordinates.
                 - `'gridpoint'`: Returns directions associated with grid point coordinates 
                 (e.g., `frequency`, `direction`).
-
+            strict: bool (default: True): By default all variables with strictly the same coordinate group are returned. If strict=False,the variables with the same coordinates as the requested coord_group is returned.
         Returns:
             list[str]: A list of direction variable names in the specified coordinate group.
 
@@ -758,27 +840,49 @@ class CoordinateManager:
         if coord_group == "all":
             vars = self._added_directions.values()
         elif coord_group == "nonspatial":
-            vars = [
-                var
-                for var in self._added_directions.values()
-                if var.x.coord_group != "spatial"
-            ]
+            if strict:
+                vars = [
+                    var
+                    for var in self._added_directions.values()
+                    if var.x.coord_group != "spatial"
+                ]
+            else:
+                vars = [
+                    var
+                    for var in self._added_directions.values()
+                    if self.coords(var.x.coord_group) != self.coords("spatial")
+                ]
         elif coord_group == "grid":
-            vars = [
-                var
-                for var in self._added_directions.values()
-                if var.x.coord_group in [coord_group, "spatial"]
-            ]
+            if strict:
+                vars = [
+                    var
+                    for var in self._added_directions.values()
+                    if var.x.coord_group in [coord_group, "spatial"]
+                ]
+            else:
+                vars = [
+                    var
+                    for var in self._added_directions.values()
+                    if self.coords(var.x.coord_group) in [self.coords(coord_group), self.coords("spatial")]
+                ]
         else:
-            vars = [
-                var
-                for var in self._added_directions.values()
-                if var.x.coord_group == coord_group
-            ]
+            if strict:
+                vars = [
+                    var
+                    for var in self._added_directions.values()
+                    if var.x.coord_group == coord_group
+                ]
+            else:
+                vars = [
+                    var
+                    for var in self._added_directions.values()
+                    if self.coords(var.x.coord_group) == self.coords(coord_group)
+                ]
+
 
         return [var.name for var in vars]
 
-    def all_objects(self, coord_group: str = "all") -> list[str]:
+    def all_objects(self, coord_group: str = "all", strict: bool=True) -> list[str]:
         """Returns a list of all objects in the specified coordinate group.
 
         This method retrieves the names of all objects (e.g., data variables, coordinates, 
@@ -792,20 +896,20 @@ class CoordinateManager:
                 - `'nonspatial'`: Returns objects not associated with spatial coordinates.
                 - `'grid'`: Returns objects associated with grid coordinates.
                 - `'gridpoint'`: Returns objects associated with grid points.
-
+            strict: bool (default: True): By default all variables with strictly the same coordinate group are returned. If strict=False,the variables with the same coordinates as the requested coord_group is returned.
         Returns:
             list[str]: A list of names of all objects in the specified coordinate group.
         """
         list_of_objects = (
-            self.data_vars(coord_group)
+            self.data_vars(coord_group, strict=strict)
             + self.coords(coord_group)
-            + self.magnitudes(coord_group)
-            + self.directions(coord_group)
-            + self.masks(coord_group)
+            + self.magnitudes(coord_group, strict=strict)
+            + self.directions(coord_group, strict=strict)
+            + self.masks(coord_group, strict=strict)
         )
         return list_of_objects
 
-    def non_coord_objects(self, coord_group: str = "all") -> list[str]:
+    def non_coord_objects(self, coord_group: str = "all", strict: bool=True) -> list[str]:
         """Returns a list of all non-coordinate objects in the specified coordinate group.
 
         This method retrieves the names of all objects in the given coordinate group, excluding 
@@ -819,12 +923,12 @@ class CoordinateManager:
                 - `'nonspatial'`: Returns non-coordinate objects not associated with spatial coordinates.
                 - `'grid'`: Returns non-coordinate objects associated with grid coordinates.
                 - `'gridpoint'`: Returns non-coordinate objects associated with grid points.
-
+            strict: bool (default: True): By default all variables with strictly the same coordinate group are returned. If strict=False,the variables with the same coordinates as the requested coord_group is returned.
         Returns:
             list[str]: A list of names of all non-coordinate objects in the specified coordinate group.
         """
-        not_accepted = set(self.coords("all") + self.data_vars("spatial"))
-        all_objects = set(self.all_objects(coord_group))
+        not_accepted = set(self.coords("all") + self.data_vars("spatial", strict=strict))
+        all_objects = set(self.all_objects(coord_group, strict=strict))
         accepted = all_objects - not_accepted
         return list(accepted)
 
