@@ -776,7 +776,6 @@ class Skeleton:
             >>> skeleton.quicklook(arrow_vars={'hs': 'dirp'})
 
         """
-
         self._ql_manager.start(proj, compare, contour, mag, dir, arrows, arrow_vars, wrt, sparse, show, coastline, res, compare_colors, compare_markers, compare_sizes, compare_labels)
 
     def absorb(self, skeleton_to_absorb: Union["Skeleton",list["Skeleton"]], dim: Optional[str]=None):

@@ -52,14 +52,7 @@ def determine_levels(vlim):
 class QuickLookManager:
     def __init__(self, skeleton):
         self.skeleton = skeleton
-        self.cbar = []
-        self.cont = []
-        self.ax = []
-        self.fig = None
-        self.n = 0
-        self.vlim = []
-        self.vars = []
-        self.coast = None
+        self.cleanup()
 
     def plot_compare_grids(self, ax, compare, proj, compare_colors: list[str]=None, compare_markers: list[str]=None, compare_sizes: list[float]=None, compare_labels: list[str] = None):
         """Plots points for grids that we want to compare to"""
@@ -125,6 +118,8 @@ class QuickLookManager:
             self.ax = np.atleast_1d(self.ax).ravel()
             self.cbar = np.full(len(self.ax), None)
             self.cont = np.full(len(self.ax), None)
+            self.arrows = np.full(len(self.ax), None)
+            self.coast_added = np.full(len(self.ax), False)
 
     def determine_vlim(self):
         for var, var_dict in self.vars.items():
@@ -138,7 +133,17 @@ class QuickLookManager:
                 data = self.skeleton.get(var)
                 self.vlim.append((np.nanmin(data), np.nanmax(data)))
             
-            
+    def cleanup(self) -> None:
+        """Cleans up the instance variables so next plot can start frech"""
+        self.cbar = []
+        self.cont = []
+        self.ax = []
+        self.fig = None
+        self.n = 0
+        self.vlim = []
+        self.vars = []
+        self.coast_collection = None
+        self.coast_added = []
 
     def start(self, proj, compare: "Skeleton", contour: bool , mag: bool, dir: bool, arrows: bool, arrow_vars: dict[str, str], wrt: Optional[str], sparse: bool, show: bool, coastline: bool, res: str, compare_colors: list[str], compare_markers: list[str], compare_sizes: list[float], compare_labels:list[str]):
         import matplotlib.pyplot as plt
@@ -147,7 +152,7 @@ class QuickLookManager:
         self.vars = self.determine_quicklook_variables(mag, dir, arrows, arrow_vars)
         self.init_plot()
         self.determine_vlim()
-        
+
         self.ql_main(
             proj, compare, contour, mag, dir, arrows, arrow_vars,
             wrt, sparse, True, coastline, res,
@@ -155,6 +160,7 @@ class QuickLookManager:
         )
         if not 'time' in self.skeleton.core.coords():
             plt.show()
+            self.cleanup()
             return
         # slider axes and widget
         left = 0.15; width = 0.7; slider_h = 0.05
@@ -191,6 +197,7 @@ class QuickLookManager:
             
         slider.on_changed(on_slider)
         plt.show()
+        self.cleanup()
     
     def ql_main(self, proj, compare: "Skeleton", contour: bool , mag: bool, dir: bool, arrows: bool, arrow_vars: dict[str, str], wrt: Optional[str], sparse: bool, show: bool, coastline: bool, res: str, compare_colors: list[str], compare_markers: list[str], compare_sizes: list[float], compare_labels:list[str], t:int):
         try:
@@ -241,7 +248,7 @@ class QuickLookManager:
                     wrt_str = ''
             except ProjectionError: # Data can't be rotated
                 data = self.skeleton.get(var, wrt=None, squeeze=False)
-                wrt = ''
+                wrt_str = ''
             
             
             if not var_dict.get('is_arrow', False): # Normal data that will not be plotted as arrows
@@ -254,28 +261,6 @@ class QuickLookManager:
                     self.plot_gridded_data(data, proj, contour, cmap, res=res)
                 else:
                     self.plot_point_data(data, proj, contour, cmap, res=res)
-
-
-            # See if we need to plot arrow data. Can be either the data variable, or some other data that will be plotted on top of the data variable
-            arrow_var = var_dict.get('arrow_data', '')
-            if var_dict.get('is_arrow', False):
-                arrow_data = self.skeleton.get(var, dir_type='math', wrt=wrt, squeeze=False)
-            elif arrow_var:
-                arrow_data = self.skeleton.get(arrow_var, dir_type='math', wrt=wrt, squeeze=False)
-            else:
-                arrow_data = None
-
-            if arrow_data is not None:
-                arrow_data = self.skeleton.get(var, dir_type='math', wrt=wrt, squeeze=False)
-                if 'time' in self.skeleton.core.coords():
-                    arrow_data = arrow_data[0,...]
-                if self.skeleton.is_gridded():
-                    self.quiver_gridded(arrow_data, proj, arrow_var, wrt, sparse) 
-                else:
-                    self.quiver_point(arrow_data, proj, arrow_var, wrt, sparse) 
-                self.cont[self.n] = None
-                
-                wrt = ''
 
             # Add colorbar if necessary
             if self.cont[self.n] is not None and self.cbar[self.n] is None:
@@ -291,9 +276,27 @@ class QuickLookManager:
                     units = '?'
                 self.cbar[self.n].set_label(f"{var} [{units}]{wrt_str}")
 
+            # See if we need to plot arrow data. Can be either the data variable, or some other data that will be plotted on top of the data variable
+            arrow_var = var_dict.get('arrow_data', '')
+            if var_dict.get('is_arrow', False):
+                arrow_data = self.skeleton.get(var, dir_type='math', wrt=wrt, squeeze=False)
+            elif arrow_var:
+                arrow_data = self.skeleton.get(arrow_var, dir_type='math', wrt=wrt, squeeze=False)
+            else:
+                arrow_data = None
+
+            if arrow_data is not None:
+                if 'time' in self.skeleton.core.coords():
+                    arrow_data = arrow_data[0,...]
+                if self.skeleton.is_gridded():
+                    self.quiver_gridded(arrow_data, proj, arrow_var, wrt_str, sparse) 
+                else:
+                    self.quiver_point(arrow_data, proj, arrow_var, wrt_str, sparse) 
+                
+
             self.plot_compare_grids(compare, proj, compare_colors, compare_markers, compare_sizes, compare_labels)
 
-            if coastline and self.coast is None:
+            if coastline:
                 self.add_coastline(proj)
 
             # Add titles, labels etc.
@@ -352,7 +355,7 @@ class QuickLookManager:
             elif proj == 'xy' and self.skeleton.core.is_projected():
                 native_proj = True
             
-            if native_proj: # Reprojected data is not longer gridded
+            if native_proj:
                 xe = self.skeleton.edges('x', native=True)
                 ye = self.skeleton.edges('y', native=True)
                 
@@ -362,10 +365,12 @@ class QuickLookManager:
                     stepy = int(self.skeleton.ny()/200)
                 else:
                     stepx, stepy = (1, 1)
+                
                 if self.cont[self.n] is None:
-                    self.cont[self.n] = self.ax[self.n].imshow(data[::stepy, ::stepx], cmap=cmap,norm=norm, extent=(xe[0], xe[1], ye[1], ye[0]), interpolation='nearest')
+                    extent = (xe[0], xe[1], ye[0], ye[1])
+                    self.cont[self.n] = self.ax[self.n].imshow(np.flipud(data[::stepy, ::stepx]), cmap=cmap,norm=norm, extent=extent, interpolation='nearest')
                 else:
-                    self.cont[self.n].set_data(data[::stepy, ::stepx])
+                    self.cont[self.n].set_data(np.flipud(data[::stepy, ::stepx]))
 
                    
                 return
@@ -460,7 +465,7 @@ class QuickLookManager:
 
         return
 
-    def quiver_gridded(self,ax, arrow_data, proj, var, wrt, sparse):
+    def quiver_gridded(self, arrow_data, proj, var, wrt_str, sparse):
         """Plots quiver arrows from gridded data"""
         if proj is None:
             xgrid, ygrid = self.skeleton.xgrid(native=True), self.skeleton.ygrid(native=True)
@@ -492,14 +497,14 @@ class QuickLookManager:
                 ygrid = ygrid[::ystep, ::xstep]
 
         if self.arrows[self.n] is None:
-            self.arrows[self.n] = self.ax[self.n].quiver(xgrid, ygrid, np.cos(arrow_data), np.sin(arrow_data), label=f"{var}{wrt}")
+            self.arrows[self.n] = self.ax[self.n].quiver(xgrid, ygrid, np.cos(arrow_data), np.sin(arrow_data), label=f"{var}{wrt_str}")
         else:
             self.arrows[self.n].set_UVC(np.cos(arrow_data), np.sin(arrow_data), None)
 
         return
 
 
-    def quiver_point(self, arrow_data, proj, var, wrt, sparse):
+    def quiver_point(self, arrow_data, proj, var, wrt_str, sparse):
         """Plots quiver arrows from point data"""
         if proj is None:
             xgrid, ygrid = self.skeleton.xgrid(native=True), self.skeleton.ygrid(native=True)
@@ -519,22 +524,66 @@ class QuickLookManager:
                 xgrid = xgrid[::step]
                 ygrid = ygrid[::step]
         if self.arrows[self.n] is None:
-            self.arrows[self.n] = self.ax[self.n].quiver(xgrid, ygrid, np.cos(arrow_data), np.sin(arrow_data), label=f"{var}{wrt}")
+            self.arrows[self.n] = self.ax[self.n].quiver(xgrid, ygrid, np.cos(arrow_data), np.sin(arrow_data), label=f"{var}{wrt_str}")
         else:
             self.arrows[self.n].set_UVC(np.cos(arrow_data), np.sin(arrow_data), None)
         return
 
 
-    def add_coastline(self, proj):
-        """Adds a coastline to the plot. Requires that shapely and cartopy are installed"""
-        if self.skeleton.proj.is_engineering():
-            return ax
-        
+    @staticmethod
+    def build_coast_segments(geoms, transformer):
+        """ geoms: iterable of shapely geometries (LineString, MultiLineString,
+            Polygon, MultiPolygon)
+        transformer: function (x, y, z=None) -> (x2, y2) that applies projection
+        returns: list of segments where each segment is an (M,2) numpy array
+        """
         try:
             from shapely.ops import transform
         except ImportError as e:
             logger.log.info(f'Adding a coastline requires shapely')
             raise e
+        segments = []
+        for geom in geoms:
+            proj_geom = transform(lambda x, y, z=None: transformer.transform(x, y), geom)
+
+            if proj_geom.geom_type == 'LineString':
+                x, y = proj_geom.xy
+                segments.append(np.column_stack((x, y)))
+
+            elif proj_geom.geom_type == 'MultiLineString':
+                for part in proj_geom.geoms:
+                    x, y = part.xy
+                    segments.append(np.column_stack((x, y)))
+
+            elif proj_geom.geom_type == 'Polygon':
+                # exterior
+                x, y = proj_geom.exterior.xy
+                segments.append(np.column_stack((x, y)))
+                # optional: include interior rings (holes)
+                for interior in proj_geom.interiors:
+                    xi, yi = interior.xy
+                    segments.append(np.column_stack((xi, yi)))
+
+            elif proj_geom.geom_type == 'MultiPolygon':
+                for poly in proj_geom.geoms:
+                    # exterior
+                    x, y = poly.exterior.xy
+                    segments.append(np.column_stack((x, y)))
+                    for interior in poly.interiors:
+                        xi, yi = interior.xy
+                        segments.append(np.column_stack((xi, yi)))
+            else:
+                # handle other types if needed
+                pass
+
+        return segments
+
+
+    def add_coastline(self, proj):
+        """Adds a coastline to the plot. Requires that shapely and cartopy are installed"""
+        if self.skeleton.proj.is_engineering():
+            return        
+        from matplotlib.collections import LineCollection
 
         try:
             import cartopy.feature as cfeature 
@@ -561,37 +610,43 @@ class QuickLookManager:
         coast_feat = cfeature.NaturalEarthFeature('physical', 'coastline', '10m')
         geoms = list(coast_feat.geometries())
 
-        for geom in geoms:
-            proj_geom = transform(lambda x, y, z=None: transformer.transform(x, y), geom)
-            # proj_geom can be LineString, MultiLineString, Polygon, MultiPolygon
-            # handle common types:
-            if proj_geom.geom_type == 'LineString':
-                x, y = proj_geom.xy
-                self.ax[self.n].plot(x, y, color='black', linewidth=0.5)
-            elif proj_geom.geom_type == 'MultiLineString':
-                for part in proj_geom.geoms:
-                    x, y = part.xy
-                    self.ax[self.n].plot(x, y, color='black', linewidth=0.5)
-            elif proj_geom.geom_type == 'Polygon':
-                x, y = proj_geom.exterior.xy
-                self.ax[self.n].plot(x, y, color='black', linewidth=0.5)
-            elif proj_geom.geom_type == 'MultiPolygon':
-                for poly in proj_geom.geoms:
-                    x, y = poly.exterior.xy
-                    self.ax[self.n].plot(x, y, color='black', linewidth=0.5)
+        # for geom in geoms:
+        #     proj_geom = transform(lambda x, y, z=None: transformer.transform(x, y), geom)
+        #     # proj_geom can be LineString, MultiLineString, Polygon, MultiPolygon
+        #     # handle common types:
+        #     if proj_geom.geom_type == 'LineString':
+        #         x, y = proj_geom.xy
+        #         self.ax[self.n].plot(x, y, color='black', linewidth=0.5)
+        #     elif proj_geom.geom_type == 'MultiLineString':
+        #         for part in proj_geom.geoms:
+        #             x, y = part.xy
+        #             self.ax[self.n].plot(x, y, color='black', linewidth=0.5)
+        #     elif proj_geom.geom_type == 'Polygon':
+        #         x, y = proj_geom.exterior.xy
+        #         self.ax[self.n].plot(x, y, color='black', linewidth=0.5)
+        #     elif proj_geom.geom_type == 'MultiPolygon':
+        #         for poly in proj_geom.geoms:
+        #             x, y = poly.exterior.xy
+        #             self.ax[self.n].plot(x, y, color='black', linewidth=0.5)
+        if self.coast_collection is None:
+            segments = self.build_coast_segments(geoms, transformer)
+            self.coast_collection = segments
+            
+        lc = LineCollection(self.coast_collection, colors='k', linewidths=0.5, zorder=10)
+        
+        if not self.coast_added[self.n]:
+            self.ax[self.n].add_collection(lc)
+            if proj is None:
+                self.ax[self.n].set_xlim(self.skeleton.edges('lon', native=True))
+                self.ax[self.n].set_ylim(self.skeleton.edges('lat', native=True))
+            elif proj == 'lonlat':
+                self.ax[self.n].set_xlim(self.skeleton.edges('lon'))
+                self.ax[self.n].set_ylim(self.skeleton.edges('lat'))
+            elif proj == 'xy':
+                self.ax[self.n].set_xlim(self.skeleton.edges('x'))
+                self.ax[self.n].set_ylim(self.skeleton.edges('y'))
+            self.coast_added[self.n] = True
 
-
-        if proj is None:
-            self.ax[self.n].set_xlim(self.skeleton.edges('lon', native=True))
-            self.ax[self.n].set_ylim(self.skeleton.edges('lat', native=True))
-        elif proj == 'lonlat':
-            self.ax[self.n].set_xlim(self.skeleton.edges('lon'))
-            self.ax[self.n].set_ylim(self.skeleton.edges('lat'))
-        elif proj == 'xy':
-            self.ax[self.n].set_xlim(self.skeleton.edges('x'))
-            self.ax[self.n].set_ylim(self.skeleton.edges('y'))
-
-        self.coast = True
         return 
     
     def determine_quicklook_variables(self, mag: bool, dir: bool, arrows: bool, arrow_vars: dict[str, str]) -> dict[str, dict]:
