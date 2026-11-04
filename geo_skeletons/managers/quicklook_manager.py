@@ -21,6 +21,11 @@ def determine_levels(vlim):
     e) 0.1, 0.01, ... etc.
     """
     vmin, vmax = vlim
+
+    if vmin == 0 and vmax == 360:
+        return np.arange(vmin, vmax, 15)
+    elif np.logical_not(np.isclose(vlim, (-np.pi, np.pi))).sum() == 0:
+        return np.arange(vmin, vmax, 15*np.pi/180)
     
     # Start out by trying bin size 1
     l0, l1 = np.floor(vmin), np.ceil(vmax)
@@ -232,7 +237,6 @@ class QuickLookManager:
             raise ValueError(f"Invalid value for 'wrt': {wrt}. Must be one of 'crs', 'lonlat', or None.")
 
         
-        
         for n, (var, var_dict) in enumerate(vars.items()):
             self.n = n
             # Get data in rigth CRS and create corresponding string
@@ -277,22 +281,12 @@ class QuickLookManager:
                 self.cbar[self.n].set_label(f"{var} [{units}]{wrt_str}")
 
             # See if we need to plot arrow data. Can be either the data variable, or some other data that will be plotted on top of the data variable
-            arrow_var = var_dict.get('arrow_data', '')
-            if var_dict.get('is_arrow', False):
-                arrow_data = self.skeleton.get(var, dir_type='math', wrt=wrt, squeeze=False)
-            elif arrow_var:
-                arrow_data = self.skeleton.get(arrow_var, dir_type='math', wrt=wrt, squeeze=False)
-            else:
-                arrow_data = None
-
+            arrow_data, arrow_var = self.determine_arrow_data(var, var_dict, wrt, t)
             if arrow_data is not None:
-                if 'time' in self.skeleton.core.coords():
-                    arrow_data = arrow_data[0,...]
                 if self.skeleton.is_gridded():
                     self.quiver_gridded(arrow_data, proj, arrow_var, wrt_str, sparse) 
                 else:
                     self.quiver_point(arrow_data, proj, arrow_var, wrt_str, sparse) 
-                
 
             self.plot_compare_grids(compare, proj, compare_colors, compare_markers, compare_sizes, compare_labels)
 
@@ -318,6 +312,30 @@ class QuickLookManager:
             if any(lbl for lbl in labels if not lbl.startswith('_')):
                 self.ax[n].legend(loc='upper right')
 
+    def determine_arrow_data(self, var, var_dict, wrt,t):
+        arrow_var = var_dict.get('arrow_data', '')
+        if var_dict.get('is_arrow', False):
+            arrow_var = var
+        if not arrow_var:
+            return None, arrow_var
+        
+        if self.skeleton.core.is_direction(arrow_var):
+            # Don't request a direction that is computed from components just to use it to compute components for quiver
+            x_name = self.skeleton.core.get(arrow_var).x
+            y_name = self.skeleton.core.get(arrow_var).y
+            x_data = self.skeleton.get(x_name, wrt=wrt, squeeze=False)
+            y_data = self.skeleton.get(y_name, wrt=wrt, squeeze=False)
+            if 'time' in self.skeleton.core.coords():
+                arrow_data = (x_data[t,...], y_data[t,...])
+            else:
+                arrow_data = (x_data, y_data)
+        else:    
+            arrow_data = self.skeleton.get(arrow_var, dir_type='math', wrt=wrt, squeeze=False)
+            if 'time' in self.skeleton.core.coords():
+                arrow_data = arrow_data[t,...]
+            arrow_data = (arrow_data,)
+        return arrow_data, arrow_var
+            
 
     def plot_gridded_data(self, data: np.ndarray, proj: str, contour: bool, cmap: str, res: str):
         """This is called by the quicklook method of the Skelton class
@@ -480,26 +498,28 @@ class QuickLookManager:
                 nr_of_points = 25
             else:
                 nr_of_points = sparse
-            if len(arrow_data.shape) == 1:
-                step = np.floor(len(arrow_data)/nr_of_points).astype(int)
-                step = np.maximum(step, 1)
-                arrow_data = arrow_data[::step]
-                xgrid = xgrid[::step]
-                ygrid = ygrid[::step]
+            # if len(arrow_data.shape) == 1:
+            #     step = np.floor(len(arrow_data)/nr_of_points).astype(int)
+            #     step = np.maximum(step, 1)
+            #     arrow_data = arrow_data[::step]
+            #     xgrid = xgrid[::step]
+            #     ygrid = ygrid[::step]
+            # else:
+            xstep = np.floor(arrow_data[0].shape[1]/nr_of_points).astype(int)
+            ystep = np.floor(arrow_data[0].shape[0]/nr_of_points).astype(int)
+            xstep = np.maximum(xstep, 1)
+            ystep = np.maximum(ystep, 1)
+            if len(arrow_data)==2:
+                arrow_data = (arrow_data[0][::ystep, ::xstep], arrow_data[1][::ystep, ::xstep])
             else:
-                xstep = np.floor(arrow_data.shape[1]/nr_of_points).astype(int)
-                ystep = np.floor(arrow_data.shape[0]/nr_of_points).astype(int)
-                xstep = np.maximum(xstep, 1)
-                ystep = np.maximum(ystep, 1)
-                arrow_data = arrow_data[::ystep, ::xstep]
-
-                xgrid = xgrid[::ystep, ::xstep]
-                ygrid = ygrid[::ystep, ::xstep]
+                arrow_data = (np.cos(arrow_data[::ystep, ::xstep]), np.sin(arrow_data[::ystep, ::xstep]))
+            xgrid = xgrid[::ystep, ::xstep]
+            ygrid = ygrid[::ystep, ::xstep]
 
         if self.arrows[self.n] is None:
-            self.arrows[self.n] = self.ax[self.n].quiver(xgrid, ygrid, np.cos(arrow_data), np.sin(arrow_data), label=f"{var}{wrt_str}")
+            self.arrows[self.n] = self.ax[self.n].quiver(xgrid, ygrid, arrow_data[0], arrow_data[1], label=f"{var}{wrt_str}")
         else:
-            self.arrows[self.n].set_UVC(np.cos(arrow_data), np.sin(arrow_data), None)
+            self.arrows[self.n].set_UVC(arrow_data[0], arrow_data[1], None)
 
         return
 
@@ -610,24 +630,6 @@ class QuickLookManager:
         coast_feat = cfeature.NaturalEarthFeature('physical', 'coastline', '10m')
         geoms = list(coast_feat.geometries())
 
-        # for geom in geoms:
-        #     proj_geom = transform(lambda x, y, z=None: transformer.transform(x, y), geom)
-        #     # proj_geom can be LineString, MultiLineString, Polygon, MultiPolygon
-        #     # handle common types:
-        #     if proj_geom.geom_type == 'LineString':
-        #         x, y = proj_geom.xy
-        #         self.ax[self.n].plot(x, y, color='black', linewidth=0.5)
-        #     elif proj_geom.geom_type == 'MultiLineString':
-        #         for part in proj_geom.geoms:
-        #             x, y = part.xy
-        #             self.ax[self.n].plot(x, y, color='black', linewidth=0.5)
-        #     elif proj_geom.geom_type == 'Polygon':
-        #         x, y = proj_geom.exterior.xy
-        #         self.ax[self.n].plot(x, y, color='black', linewidth=0.5)
-        #     elif proj_geom.geom_type == 'MultiPolygon':
-        #         for poly in proj_geom.geoms:
-        #             x, y = poly.exterior.xy
-        #             self.ax[self.n].plot(x, y, color='black', linewidth=0.5)
         if self.coast_collection is None:
             segments = self.build_coast_segments(geoms, transformer)
             self.coast_collection = segments
