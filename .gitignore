@@ -161,3 +161,4 @@ cython_debug/
 #.idea/
 .vscode/settings.json
 notes.txt
+geo_skeletons/.vscode/settings.json
