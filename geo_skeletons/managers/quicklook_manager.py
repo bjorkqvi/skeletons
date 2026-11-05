@@ -84,7 +84,7 @@ class QuickLookManager:
             
             self.ax[self.n].scatter(x, y,c=compare_colors[n],s=compare_sizes[n], marker=compare_markers[n],label=compare_labels[n])
         
-    def init_plot(self) -> None:
+    def _init_plot(self, number_of_sliders: int) -> None:
         import matplotlib.pyplot as plt
         from matplotlib.gridspec import GridSpec
         if not self.vars:
@@ -92,7 +92,8 @@ class QuickLookManager:
         else:
             cols = int(np.ceil(len(self.vars)**0.5))
             rows = int(np.ceil(len(self.vars)/cols))
-            if 'time' in self.skeleton.core.coords():
+            if number_of_sliders == 1:
+            
                 self.fig = plt.figure(figsize=(12, 8))
                 outer = self.fig.add_gridspec(2, 1, height_ratios=[15, 1], hspace=0.05)
 
@@ -110,14 +111,10 @@ class QuickLookManager:
                 # bottom control area (single axes you can hide)
                 ax_controls = self.fig.add_subplot(outer[1])
                 ax_controls.axis('off')
-            else:
+            elif number_of_sliders == 0:
 
                 self.fig, self.ax = plt.subplots(rows, cols)
-            # plt.subplots_adjust(bottom=0.05)
-            # gs = GridSpec(2, 1, height_ratios=[15, 1], hspace=0.05)
-            # ax_main = self.fig.add_subplot(gs[0])
-            # ax_controls = self.fig.add_subplot(gs[1])
-            # ax_controls.axis('off')
+
             
             
             self.ax = np.atleast_1d(self.ax).ravel()
@@ -125,6 +122,170 @@ class QuickLookManager:
             self.cont = np.full(len(self.ax), None)
             self.arrows = np.full(len(self.ax), None)
             self.coast_added = np.full(len(self.ax), False)
+
+
+    def init_plot(self, number_of_sliders: int) -> None:
+        """
+        Initialize figure and axes for plotting.
+
+        number_of_sliders: 0..3
+        0 -> no sliders (just subplots)
+        1 -> bottom slider + buttons
+        2 -> left vertical slider + bottom slider + buttons
+        3 -> left vertical slider, right vertical slider + bottom slider + buttons
+
+        Sets:
+        self.fig, self.ax (np.array shaped (rows, cols)),
+        self.controls_ax (bottom control area, or None),
+        self.left_slider_ax, self.right_slider_ax (Axes for vertical sliders or None)
+        """
+        import matplotlib.pyplot as plt
+        from matplotlib.gridspec import GridSpec
+        import numpy as np
+
+        # clamp input
+        nsl = int(number_of_sliders)
+        if nsl < 0:
+            nsl = 0
+        if nsl > 3:
+            nsl = 3
+
+        # if no variables, make a single axes
+        if not getattr(self, "vars", None):
+            self.fig, ax_single = plt.subplots(1, 1, figsize=(8, 6))
+            self.ax = np.array([[ax_single]])
+            self.controls_ax = None
+            self.left_slider_ax = None
+            self.right_slider_ax = None
+            return
+
+        # compute subplot grid
+        cols = int(np.ceil(len(self.vars) ** 0.5))
+        rows = int(np.ceil(len(self.vars) / cols))
+
+        # CASE 0: simple subplots, no extra room
+        if nsl == 0:
+            self.fig, axarr = plt.subplots(rows, cols, figsize=(12, 8))
+            # ensure ndarray of shape (rows, cols)
+            axarr = np.asarray(axarr)
+            # When rows or cols == 1, reshape appropriately
+            axarr = axarr.reshape(rows, cols)
+            self.ax = axarr
+            self.controls_ax = None
+            self.left_slider_ax = None
+            self.right_slider_ax = None
+            return
+
+        # CASES 1..3: create a gridspec with reserved slots
+        # We'll create an outer GridSpec with 2 rows:
+        #  - top row: where the maps live (possibly with reserved left/right slider columns)
+        #  - bottom row: single control row for the centered slider + buttons
+        #
+        # For columns:
+        #  - nsl == 1 : one column (no left/right slots)
+        #  - nsl == 2 : two columns (left slider + main)
+        #  - nsl == 3 : three columns (left slider + main + right slider)
+        if nsl == 1:
+            # one column: top area is full width, bottom is control row
+            self.fig = plt.figure(figsize=(12, 8))
+            outer = self.fig.add_gridspec(2, 1, height_ratios=[15, 1], hspace=0.05)
+
+            # top area subdivided into rows x cols for the maps
+            top = outer[0].subgridspec(rows, cols, hspace=0.3, wspace=0.2)
+            axs = []
+            for i in range(rows):
+                row_axes = []
+                for j in range(cols):
+                    ax = self.fig.add_subplot(top[i, j])
+                    row_axes.append(ax)
+                axs.append(row_axes)
+            self.ax = np.array(axs)
+
+            # bottom control area (single axes to hold slider + buttons)
+            self.controls_ax = self.fig.add_subplot(outer[1])
+            self.controls_ax.axis('off')
+
+            self.left_slider_ax = None
+            self.right_slider_ax = None
+          
+
+        elif nsl == 2:
+            # reserve left column for vertical slider, right column for main plots,
+            # bottom row reserved for controls spanning both columns
+            self.fig = plt.figure(figsize=(14, 8))
+            outer = self.fig.add_gridspec(2, 2, height_ratios=[15, 1],
+                                        width_ratios=[0.06, 0.94], hspace=0.05)
+
+            # left top: slider area (one tall narrow axes)
+            self.left_slider_ax = self.fig.add_subplot(outer[0, 0])
+            # hide ticks etc; slider will be drawn in this axes
+            self.left_slider_ax.set_xticks([])
+            self.left_slider_ax.set_yticks([])
+            # Do not turn axis completely off because Slider renders in the axes;
+            # hide spines for a cleaner look:
+            for spine in self.left_slider_ax.spines.values():
+                spine.set_visible(False)
+
+            # right top: subdivide into rows x cols for maps
+            top = outer[0, 1].subgridspec(rows, cols, hspace=0.3, wspace=0.2)
+            axs = []
+            for i in range(rows):
+                row_axes = []
+                for j in range(cols):
+                    ax = self.fig.add_subplot(top[i, j])
+                    row_axes.append(ax)
+                axs.append(row_axes)
+            self.ax = np.array(axs)
+
+            # bottom control area spanning both columns
+            self.controls_ax = self.fig.add_subplot(outer[1, :])
+            self.controls_ax.axis('off')
+
+            self.right_slider_ax = None
+          
+
+        elif nsl == 3:
+            # reserve left and right columns for vertical sliders, middle column for main plots,
+            # bottom row spanning all three columns for controls
+            self.fig = plt.figure(figsize=(16, 8))
+            outer = self.fig.add_gridspec(2, 3, height_ratios=[15, 1],
+                                        width_ratios=[0.06, 0.88, 0.06], hspace=0.05)
+
+            # left slider area
+            self.left_slider_ax = self.fig.add_subplot(outer[0, 0])
+            self.left_slider_ax.set_xticks([])
+            self.left_slider_ax.set_yticks([])
+            for spine in self.left_slider_ax.spines.values():
+                spine.set_visible(False)
+
+            # right slider area
+            self.right_slider_ax = self.fig.add_subplot(outer[0, 2])
+            self.right_slider_ax.set_xticks([])
+            self.right_slider_ax.set_yticks([])
+            for spine in self.right_slider_ax.spines.values():
+                spine.set_visible(False)
+
+            # middle top: subdivide into rows x cols for maps
+            top = outer[0, 1].subgridspec(rows, cols, hspace=0.3, wspace=0.2)
+            axs = []
+            for i in range(rows):
+                row_axes = []
+                for j in range(cols):
+                    ax = self.fig.add_subplot(top[i, j])
+                    row_axes.append(ax)
+                axs.append(row_axes)
+            self.ax = np.array(axs)
+
+            # bottom control area spanning all columns
+            self.controls_ax = self.fig.add_subplot(outer[1, :])
+            self.controls_ax.axis('off')
+
+        self.ax = np.atleast_1d(self.ax).ravel()
+        self.cbar = np.full(len(self.ax), None)
+        self.cont = np.full(len(self.ax), None)
+        self.arrows = np.full(len(self.ax), None)
+        self.coast_added = np.full(len(self.ax), False)
+        return
 
     def determine_vlim(self):
         for var, var_dict in self.vars.items():
@@ -145,7 +306,21 @@ class QuickLookManager:
                     vmax = np.maximum(np.abs(vmin), np.abs(vmax))
                     vmin = -vmax
                 self.vlim.append((vmin, vmax))
-            
+
+    def determine_number_of_slider(self):
+        coords = self.skeleton.core.coords('nonspatial')
+        coords = self.skeleton.coord_squeeze(coords) # Only non-trivial dimensions
+        if len(coords) > 3:
+            raise Exception(f'Can have max 3 free coordinate with sliders, but the skeleton has {len(coords)}!')
+        # if 'time' in self.skeleton.core.coords():
+        #     number_of_sliders = 1
+        #     slider_coords = ['time']
+        # else:
+        #     number_of_sliders = 0
+        #     slider_coords = []
+
+        return len(coords), coords
+
     def cleanup(self) -> None:
         """Cleans up the instance variables so next plot can start frech"""
         self.cbar = []
@@ -164,7 +339,10 @@ class QuickLookManager:
         from matplotlib.widgets import Slider, Button
         arrow_vars = arrow_vars or {}
         self.vars = self.determine_quicklook_variables(mag, dir, arrows, arrow_vars)
-        self.init_plot()
+        
+        number_of_sliders, slider_coords = self.determine_number_of_slider()
+
+        self.init_plot(number_of_sliders)
         self.determine_vlim()
 
         self.ql_main(
@@ -172,48 +350,182 @@ class QuickLookManager:
             wrt, sparse, True, coastline, res,
             compare_colors, compare_markers, compare_sizes, compare_labels,t=0
         )
-        if not 'time' in self.skeleton.core.coords():
+        if number_of_sliders == 0:
             plt.show()
             self.cleanup()
             return
-        # slider axes and widget
-        left = 0.15; width = 0.7; slider_h = 0.05
-        ax_slider = self.fig.add_axes([left, 0.06, width, slider_h*0.6])
+       # Horizontal time slider placed inside the controls_ax bbox
+
+        bb = self.controls_ax.get_position()   # bbox in figure coords
+        left = bb.x0 + 0.12 * bb.width
+        width = 0.76 * bb.width
+        height = 0.6 * bb.height
+        bottom = bb.y0 + 0.15 * bb.height
+        ax_time = self.fig.add_axes([left, bottom, width, height])
         N = len(self.skeleton.time())
-        slider = Slider(ax_slider, 'time', valmin=0, valmax=N-1, valinit=0, valstep=1)
+        self.bottom_slider = Slider(ax_time, slider_coords[0], valmin=0, valmax=N-1,
+                                valinit=0, valstep=1, orientation='horizontal')
+
+        # get the slider bbox so we can position buttons relative to it
+        sbb = ax_time.get_position()
+
+        # button sizes (in figure coords)
+        btn_w = 0.08 * bb.width    # proportional to controls width
+        btn_h = 0.6 * height       # a bit smaller than slider height
+        spacing = 0.02 * bb.width  # space between buttons
+
+        total_w = 2 * btn_w + spacing
+        # center buttons under the slider
+        btn_left = sbb.x0 + 0.5 * (sbb.width - total_w)
+        # place buttons just below the slider with a small vertical gap
+        btn_y = sbb.y0 - 1.5 * btn_h
+
+        # create button axes (guaranteed not to overlap the slider)
+        ax_prev = self.fig.add_axes([btn_left, btn_y, btn_w, btn_h])
+        ax_next = self.fig.add_axes([btn_left + btn_w + spacing, btn_y, btn_w, btn_h])
+
+        # create buttons and wire callbacks
+        btn_prev = Button(ax_prev, '◀')
+        btn_next = Button(ax_next, '▶')
+
+        btn_prev.on_clicked(lambda e: self.bottom_slider.set_val(
+            max(int(self.bottom_slider.val) - 1, int(self.bottom_slider.valmin))
+        ))
+        btn_next.on_clicked(lambda e: self.bottom_slider.set_val(
+            min(int(self.bottom_slider.val) + 1, int(self.bottom_slider.valmax))
+        ))
+
+        # Left vertical slider (if reserved)
+        if self.left_slider_ax is not None:
+            # You can put Slider directly in that axes. If that axes is very narrow,
+            # you can also create a slightly inset axes inside it:
+            bb_left = self.left_slider_ax.get_position()
+            inset_w = bb_left.width * 0.7
+            inset_h = bb_left.height * 0.9
+            inset_x = bb_left.x0 + 0.5*(bb_left.width - inset_w)
+            inset_y = bb_left.y0 + 0.5*(bb_left.height - inset_h)
+            ax_left_slider = self.fig.add_axes([inset_x, inset_y, inset_w, inset_h])
+            M = 10  # replace with your number of levels or range
+            self.left_slider = Slider(ax_left_slider, slider_coords[1], valmin=0, valmax=M-1,
+                                    valinit=0, valstep=1, orientation='vertical')
+            
+            sbb = ax_left_slider.get_position()            # slider bbox in figure coords
+            btn_w = min(0.9 * sbb.width, 0.04)             # button width (figure coords)
+            btn_h = 0.18 * sbb.height                      # button height
+            spacing = 0.06 * sbb.height                    # vertical spacing
+            pad = 0.01                                     # gap between slider and buttons (fig coords)
+
+            # place buttons to the left of the vertical slider
+            btn_x = sbb.x0 - btn_w - pad
+            cy = sbb.y0 + 0.5 * sbb.height
+            top_y = cy + 0.5 * spacing
+            bottom_y = cy - 0.5 * spacing - btn_h
+
+            ax_left_up = self.fig.add_axes([btn_x, top_y, btn_w, btn_h])
+            ax_left_down = self.fig.add_axes([btn_x, bottom_y, btn_w, btn_h])
+            btn_left_up = Button(ax_left_up, '▲')
+            btn_left_down = Button(ax_left_down, '▼')
+
+            # wire callbacks with short lambdas (clamped)
+            btn_left_up.on_clicked(lambda e: self.left_slider.set_val(
+                min(int(self.left_slider.val) + 1, int(self.left_slider.valmax))
+            ))
+            btn_left_down.on_clicked(lambda e: self.left_slider.set_val(
+                max(int(self.left_slider.val) - 1, int(self.left_slider.valmin))
+            ))
+
+            # keep references if you need them later
+            # self.left_btn_up = btn_left_up
+            # self.left_btn_down = btn_left_down
+
+            # bring buttons forward so they are clickable above other artists
+            ax_left_up.set_zorder(10)
+            ax_left_down.set_zorder(10)
+        # Right vertical slider (if reserved)
+        if self.right_slider_ax is not None:
+            bb_right = self.right_slider_ax.get_position()
+            inset_w = bb_right.width * 0.7
+            inset_h = bb_right.height * 0.9
+            inset_x = bb_right.x0 + 0.5*(bb_right.width - inset_w)
+            inset_y = bb_right.y0 + 0.5*(bb_right.height - inset_h)
+            ax_right_slider = self.fig.add_axes([inset_x, inset_y, inset_w, inset_h])
+            K = 5  # replace with your number of pressure levels or range
+            self.right_slider = Slider(ax_right_slider, slider_coords[2], valmin=0, valmax=K-1,
+                                    valinit=0, valstep=1, orientation='vertical')   
+
+            sbb = ax_right_slider.get_position()
+            btn_w = min(0.9 * sbb.width, 0.04)
+            btn_h = 0.18 * sbb.height
+            spacing = 0.06 * sbb.height
+            pad = 0.01
+
+            # place buttons to the right of the vertical slider
+            btn_x = sbb.x1 + pad
+            cy = sbb.y0 + 0.5 * sbb.height
+            top_y = cy + 0.5 * spacing
+            bottom_y = cy - 0.5 * spacing - btn_h
+
+            ax_right_up = self.fig.add_axes([btn_x, top_y, btn_w, btn_h])
+            ax_right_down = self.fig.add_axes([btn_x, bottom_y, btn_w, btn_h])
+            btn_right_up = Button(ax_right_up, '▲')
+            btn_right_down = Button(ax_right_down, '▼')
+
+            btn_right_up.on_clicked(lambda e: self.right_slider.set_val(
+                min(int(self.right_slider.val) + 1, int(self.right_slider.valmax))
+            ))
+            btn_right_down.on_clicked(lambda e: self.right_slider.set_val(
+                max(int(self.right_slider.val) - 1, int(self.right_slider.valmin))
+            ))
+
+            self.right_btn_up = btn_right_up
+            self.right_btn_down = btn_right_down
+
+            ax_right_up.set_zorder(10)
+            ax_right_down.set_zorder(10)
+    
+        #self.init_sliders()
+        # # slider axes and widget
+        # left = 0.15; width = 0.7; slider_h = 0.05
+        # ax_slider = self.fig.add_axes([left, 0.06, width, slider_h*0.6])
+        # N = len(self.skeleton.time())
+        # slider = Slider(ax_slider, 'time', valmin=0, valmax=N-1, valinit=0, valstep=1)
+
+
+
 
         def on_slider(val):
-            int(val)
-
+            t = int(self.bottom_slider.val)
+            if self.left_slider_ax is not None:
+                val1 = int(self.left_slider.val)
+            else:
+                val1 = None
+            if self.right_slider_ax is not None:
+                val2 = int(self.right_slider.val)
+            else:
+                val2 = None
             #for a in self.ax:
             #    a.clear()   # clear previous plot
             # re-plot for selected time
             self.ql_main(
                 proj, compare, contour, mag, dir, arrows, arrow_vars,
                 wrt, sparse, True, coastline, res,
-                compare_colors, compare_markers, compare_sizes, compare_labels, t=val
+                compare_colors, compare_markers, compare_sizes, compare_labels, t=t, val1=val1, val2=val2
             )
             self.fig.canvas.draw_idle()
-        # Add Prev / Next buttons
-   
-        # buttons centered below slider area
-        btn_w = 0.08; btn_h = 0.5 * slider_h
-        total_w = 2*btn_w + 0.02
-        btn_left = left + 0.5*(width - total_w)
-        btn_y = 0.01
-        ax_prev = self.fig.add_axes([btn_left, btn_y, btn_w, btn_h])
-        ax_next = self.fig.add_axes([btn_left + btn_w + 0.02, btn_y, btn_w, btn_h])
-        btn_prev = Button(ax_prev, '<'); btn_next = Button(ax_next, '>')
 
-        btn_prev.on_clicked(lambda e: slider.set_val(max(int(slider.val)-1, int(slider.valmin))))
-        btn_next.on_clicked(lambda e: slider.set_val(min(int(slider.val)+1, int(slider.valmax))))
 
-            
-        slider.on_changed(on_slider)
+        
+        self.bottom_slider.on_changed(on_slider)
+        if self.left_slider_ax is not None:
+            self.left_slider.on_changed(on_slider)
+        if self.right_slider_ax is not None:
+            self.right_slider.on_changed(on_slider)
+
+
         plt.show()
         self.cleanup()
     
-    def ql_main(self, proj, compare: "Skeleton", contour: bool , mag: bool, dir: bool, arrows: bool, arrow_vars: dict[str, str], wrt: Optional[str], sparse: bool, show: bool, coastline: bool, res: str, compare_colors: list[str], compare_markers: list[str], compare_sizes: list[float], compare_labels:list[str], t:int):
+    def ql_main(self, proj, compare: "Skeleton", contour: bool , mag: bool, dir: bool, arrows: bool, arrow_vars: dict[str, str], wrt: Optional[str], sparse: bool, show: bool, coastline: bool, res: str, compare_colors: list[str], compare_markers: list[str], compare_sizes: list[float], compare_labels:list[str], t:int, val1=int, val2=int):
         try:
             import matplotlib.pyplot as plt
         except ImportError as e:
@@ -426,12 +738,12 @@ class QuickLookManager:
                 self.cont[self.n].set_array(data)
         else:
             if self.cont[self.n] is None:
-                if self.corners is None:
-                    Xcorner, Ycorner = centers2d_to_corner_edges(x, y)
-                    self.corners = (Xcorner, Ycorner)
-                else:
-                    Xcorner, Ycorner = self.corners
-                self.cont[self.n] = self.ax[self.n].pcolormesh(Xcorner, Ycorner, data, shading='auto',cmap=cmap,  norm=norm)
+                # if self.corners is None:
+                #     Xcorner, Ycorner = centers2d_to_corner_edges(x, y)
+                #     self.corners = (Xcorner, Ycorner)
+                # else:
+                #     Xcorner, Ycorner = self.corners
+                self.cont[self.n] = self.ax[self.n].pcolormesh(x, y, data, shading='auto',cmap=cmap,  norm=norm)
             else:
                 self.cont[self.n].set_array(data)
 
