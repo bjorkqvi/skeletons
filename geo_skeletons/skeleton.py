@@ -447,7 +447,9 @@ class Skeleton:
         dynamic: bool = False,
         verbose: Optional[bool] = None,
         meta_dict: dict = None,
-        name: Optional[str] = None, **kwargs) -> "Skeleton":
+        name: Optional[str] = None, 
+        crs: Optional[CRSValue] = None,
+        **kwargs) -> "Skeleton":
         """Generates an instance of the Skeleton class from a NetCDF file.
 
         This method reads a NetCDF file into an xarray Dataset and uses the `from_ds` method 
@@ -511,6 +513,7 @@ class Skeleton:
             verbose=verbose,
             meta_dict=meta_dict,
             name=name,
+            crs=crs,
             **kwargs
         )
 
@@ -530,6 +533,7 @@ class Skeleton:
         meta_dict: dict = None,
         name: Optional[str] = None,
         priority: str = 'components',
+        crs: Optional[CRSValue] = None,
         **kwargs,
     ) -> "Skeleton":
         """Generates an instance of a Skeleton from an xarray Dataset.
@@ -688,9 +692,15 @@ class Skeleton:
         ds_remapped_coords, __ = remap_coords_of_ds_vars_to_skeleton_names(
             ds, cls.core, core_vars_to_ds_vars, core_coords_to_ds_coords, core_lens
         )
-
-        proj_obj, orig_data = find_proj(ds, verbose=verbose)
-        points.proj._original_ds_proj_data = orig_data
+        if crs is None:
+            if logger.is_verbose(verbose):
+                logger.log.info('Trying to decode crs from dataset...')
+            proj_obj, orig_data = find_proj(ds, verbose=verbose)
+            points.proj._original_ds_proj_data = orig_data
+        else:
+            if logger.is_verbose(verbose):
+                logger.log.info("'crs' provided. Using that instead of looking in dataset...")
+            proj_obj = crs
         if proj_obj and points.proj.crs() != points.proj.to_crs(proj_obj):
             if points.core.is_projected():
                 if logger.is_verbose(verbose):
