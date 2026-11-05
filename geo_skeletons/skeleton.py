@@ -1675,7 +1675,7 @@ class Skeleton:
 
     def _set_component(self, name:str, data: np.ndarray, wrt: Union[str, CRSValue, None], verbose: bool) -> None:
         projection_to_do = _determine_projection_to_do(name, self.core, wrt, self.proj.is_engineering()) # List of rotations/unrotation to perform
-            
+
         twin = self.core.find_twin_component(name)
 
         
@@ -1713,7 +1713,7 @@ class Skeleton:
             x_data = twin_data
             y_data = data
 
-        
+
         x_data, y_data = self._apply_projection_to_do(name, x_data, y_data, projection_to_do, verbose, proj_type='set', twin=twin)
 
         if self.core.is_component(name) == 'x':
@@ -1748,6 +1748,7 @@ class Skeleton:
         if not projection_to_do:
             return x_data, y_data
         lon, lat = self.lonlat()
+
         for proj_tuple in projection_to_do:
             if proj_type == 'get': # Were determined for setting data, so flip order if getting data
                 proj = (proj_tuple[1], proj_tuple[0])
@@ -3267,7 +3268,7 @@ def _dir_type_consistency_check(name: str, core: CoordinateManager, dir_type: st
             raise DirTypeError
     
 
-def _determine_projection_to_do(name: str, core: CoordinateManager, wrt: Union[str, CRSValue, None], is_engineering: bool) -> list[tuple]:
+def _determine_projection_to_do(name: str, core: CoordinateManager, wrt: Union[str, CRSValue, None], is_engineering: bool, safe:bool=True) -> list[tuple]:
     """Determines which projections needs to be done before storing the data"""
     
     # If variable is not a component or a direction, ignore projection information
@@ -3285,7 +3286,8 @@ def _determine_projection_to_do(name: str, core: CoordinateManager, wrt: Union[s
     # We won't raise errors her, but just ignore the request for projection
     # This is because the reqest is necessarily not from the user, but e.g. from getting wind direction
     if is_engineering:
-        return []
+        if not safe:
+            return []
 
     if hasattr(wrt, 'to_epsg'):
         if wrt.to_epsg() == 4326:
@@ -3301,18 +3303,25 @@ def _determine_projection_to_do(name: str, core: CoordinateManager, wrt: Union[s
     if wrt == target_crs:
         return []
 
+
     # Otherwise rotate or unrotate    
     if wrt == 'lonlat': 
         if not core.is_projected(): # 'lonlat', and 'crs' are the same in this case
             return []
+        if safe and is_engineering:
+            raise ProjectionError(f"Can't rotate data from lon-lat convention to x-y engineering convention!")
         return [('lonlat','crs')]
     if wrt == 'crs':
         if not core.is_projected(): # 'lonlat', and 'crs' are the same in this case
             return []
+        if safe and is_engineering:
+            raise ProjectionError(f"Can't rotate data from x-y engineering convention to lon-lat convention!")
         return [('crs','lonlat')]
 
     if target_crs == 'lonlat':
         return [(wrt,'lonlat')]
     elif target_crs == 'crs':
+        if safe and is_engineering:
+            raise ProjectionError(f"Can't rotate data from given 'crs' convention to x-y engineering convention!")
         return [(wrt, 'lonlat'), ('lonlat', 'crs')]
 

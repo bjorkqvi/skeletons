@@ -5,8 +5,18 @@ from geo_skeletons.errors import ProjectionError
 import geo_parameters as gp
 import numpy as np
 from geo_skeletons.decorators import add_datavar, add_magnitude
+import pytest
 
 
+def test_cant_set_wrt_if_engineering():
+    data = WindGrid(x=(0,10,20), y=(0,20,30))
+
+    data.set_u(0, wrt='crs')
+    with pytest.raises(ProjectionError):
+        data.set_v(0, wrt='lonlat')
+
+    with pytest.raises(ProjectionError):
+        data.set_v(0, wrt=(33,'W'))
 
 def test_mag_ok():
     wind = WindGrid(lon=0, lat=0)
