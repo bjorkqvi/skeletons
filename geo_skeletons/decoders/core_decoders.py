@@ -28,6 +28,7 @@ def identify_core_in_ds(
     decode_cf: bool = True,
     strict: bool = True,
     priority: str = 'components',
+    proj_obj = None,
 ) -> tuple[dict[str, str], dict[str, str], dict[str, list[str]], list[str]]:
     """Identify the variables in the Dataset that matches the variables in the Skeleton core
 
@@ -199,7 +200,7 @@ def identify_core_in_ds(
                 dir_type,
                 projected,
             )
-
+    
     xy_set = (
         core_coords_to_ds_coords.get("x") is not None
         and core_coords_to_ds_coords.get("y") is not None
@@ -220,8 +221,14 @@ def identify_core_in_ds(
         # Both lon/lat and x/y can be present. Then use lon/lat, since x/y can just be a bad version of x=inds and y=trivial
         coords_needed = core.coords("init")
     else:
+        if lonlat_set and xy_set:
+            if proj_obj is None:
+                logger.log.info(f"Both 'lon'/'lat' and 'x'/'y' set, and no projection found. Prioritizing 'lon'/'lat'...")
+                coords_needed = core.coords("init", cartesian=False)
+            else:
+                logger.log.info(f"Both 'lon'/'lat' and 'x'/'y' set, and projection found. Prioritizing 'x'/'y'...")
+                coords_needed = core.coords("init", cartesian=True)
         coords_needed = core.coords("init", cartesian=(not lonlat_set))
-
 
     core_vars_to_ds_vars = prioritize_components_or_magdir(core, core_vars_to_ds_vars, priority, verbose)
 
@@ -368,7 +375,8 @@ def _map_geo_parameter_to_ds_variable(
             if len(ds_var) == 1:
                 if logger.is_verbose(verbose):
                     logger.log.info(f"Match: {param} >> {ds_var}")
-                var_shape = ds.get(ds_var[0]).shape
+                var_shape = ds.get(ds_var[0]).squeeze().shape
+
                 if var_str not in ['lon','lat','time','x','y'] or len(var_shape) < 2:
                     return ds_var[0]
                 else:

@@ -137,12 +137,15 @@ def set_core_vars_to_skeleton_from_ds(
                     logger.log.info(f"Setting variable '{var}' from '{ds_var_x}' assuming data is with respect to '{wrt}' and dir_type='{skeleton.core.get_dir_type(var)}'")           
                 elif dir_type is not None:
                     logger.log.info(f"Setting variable '{var}' from '{ds_var_x}' assuming data is with respect to '{wrt}' and dir_type='{dir_type}'")
+                elif skeleton.core.is_component(var):
+                    logger.log.info(f"Setting variable '{var}' from '{ds_var_x}' assuming data is with respect to '{wrt}'")
                 else:
-                    logger.log.info(f"Setting variable '{var}' from '{ds_var_x}' assuming data is with respect to '{wrt}'.")
-            
+                    logger.log.info(f"Setting variable '{var}' from '{ds_var_x}'.")
+
+
             skeleton.set(
                 var,
-                data_to_set.data,
+                data_to_set.chunk(),
                 coords=ds_remapped_coords[var],
                 dir_type=dir_type,
                 wrt = wrt,

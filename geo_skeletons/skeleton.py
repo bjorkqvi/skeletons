@@ -122,11 +122,13 @@ class Skeleton:
 
         self._ds_manager.create_structure(x=xvec, y=yvec, new_coords=kwargs)
 
-    def _init_managers(self, crs: CRSValue, chunks: Union[tuple[int], str] = None) -> None:
+    def _init_managers(self, crs: CRSValue, chunks: Union[tuple[int], str]) -> None:
         """Initialized a DirTypeManager, UTMManager and DaskManager, and sets a UTM-zone"""
         if chunks is None:
             if hasattr(self, "_chunks"):  # Set by @activate_dask-decorator
                 chunks = self._chunks
+            else:
+                chunks = 'auto'
         self.dask = DaskManager(skeleton=self, chunks=chunks)
         lon, lat = self.lonlat(strict=True)
         x, y = self.xy(strict=True)
@@ -633,6 +635,18 @@ class Skeleton:
                 extra_coords=kwargs,
                 verbose=verbose,
             )
+
+        # See if we can decode any projection
+        if crs is None:
+            if logger.is_verbose(verbose):
+                logger.log.info('Trying to decode crs from dataset...')
+            proj_obj, orig_data = find_proj(ds, verbose=verbose)
+            
+        else:
+            if logger.is_verbose(verbose):
+                logger.log.info("'crs' provided. Using that instead of looking in dataset...")
+            proj_obj = crs
+
         
         # These are the mappings identified in the ds. Might miss some that are provided as keywords
         (
@@ -648,7 +662,8 @@ class Skeleton:
             only_vars=only_vars,
             allowed_misses=list(kwargs.keys()),
             verbose=verbose,
-            priority=priority
+            priority=priority,
+            proj_obj=proj_obj
         )
         coords = gather_coord_values(
             coords_needed, ds, core_coords_to_ds_coords, extra_coords=kwargs
@@ -692,15 +707,10 @@ class Skeleton:
         ds_remapped_coords, __ = remap_coords_of_ds_vars_to_skeleton_names(
             ds, cls.core, core_vars_to_ds_vars, core_coords_to_ds_coords, core_lens
         )
+
         if crs is None:
-            if logger.is_verbose(verbose):
-                logger.log.info('Trying to decode crs from dataset...')
-            proj_obj, orig_data = find_proj(ds, verbose=verbose)
             points.proj._original_ds_proj_data = orig_data
-        else:
-            if logger.is_verbose(verbose):
-                logger.log.info("'crs' provided. Using that instead of looking in dataset...")
-            proj_obj = crs
+
         if proj_obj and points.proj.crs() != points.proj.to_crs(proj_obj):
             if points.core.is_projected():
                 if logger.is_verbose(verbose):
@@ -719,6 +729,7 @@ class Skeleton:
             meta_dict=meta_dict,
 
         )
+
         metadata = meta_dict.get("_global_") or ds.attrs
 
         metadata = {key: value for key, value in metadata.items() if key != 'name'}
@@ -728,6 +739,8 @@ class Skeleton:
 
         return points
 
+    def compute(self) -> None:
+        self.dask.deactivate(dechunk=True)
 
     def quicklook(self, proj: str = None, compare: "Skeleton" = None, contour: bool = False, mag: bool=None, dir: bool=False, arrows: bool=None, arrow_vars: dict[str, str] = None, wrt: Optional[str]=None, sparse: bool=True, show: bool=True, coastline: bool=True, res: str='auto', compare_colors: list[str]=None, compare_markers: list[str]=None, compare_sizes: list[float]=None, compare_labels: list[str]=None) -> None:
         """Generates a quick visualization of the data in the Skeleton instance.
@@ -1517,7 +1530,6 @@ class Skeleton:
         # Allows for setting using opposite direction variable
         if gp.is_gp(name):
             name, dir_type, wrt = _find_variable_in_core(name, self.core, dir_type, wrt, verbose)
-
         _dir_type_consistency_check(name, self.core, dir_type)
         
 
@@ -1526,9 +1538,7 @@ class Skeleton:
             name in self._ds_manager.empty_vars()
             or name in self._ds_manager.empty_masks()
         )
-
         data = dask_computations.atleast_1d(data)
-
         # Make constant array if given data has no shape
         # Return original data if it has shape
         data = self.dask.constant_array(data, self.shape(name), chunks=chunks)
@@ -1537,6 +1547,7 @@ class Skeleton:
         if isinstance(data, xr.DataArray):
             coords = coords or list(data.dims)
             data = data.data
+
 
         if not self.dask.is_active() and chunks is None:
             data = self.dask.undask_me(data)
