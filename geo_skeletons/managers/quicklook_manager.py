@@ -61,9 +61,9 @@ class QuickLookManager:
 
     def plot_compare_grids(self, compare, proj, compare_colors: list[str]=None, compare_markers: list[str]=None, compare_sizes: list[float]=None, compare_labels: list[str] = None):
         """Plots points for grids that we want to compare to"""
-        if compare is None:
+        if compare is None or self.compare_plotted:
             return
-
+        self.compare_plotted = True
         if not isinstance(compare, list):
             compare = [compare]
         
@@ -78,51 +78,60 @@ class QuickLookManager:
         
         for n, comp in enumerate(compare):
             if proj == 'crs' or proj is None and self.skeleton.core.is_projected():
-                x, y = comp.xy(crs=self.proj.crs())
+                x, y = comp.xy(crs=self.skeleton.proj.crs())
             else:
                 x, y = comp.lonlat()
-            
-            self.ax[self.n].scatter(x, y,c=compare_colors[n],s=compare_sizes[n], marker=compare_markers[n],label=compare_labels[n])
+            if comp.is_gridded() and comp.nx() == 2 and comp.ny()==2:
+                xs = [x[0],x[1], x[3], x[2], x[0]]   # close the rectangle
+                ys = [y[0], y[1], y[3], y[2],y[0]]
+                #f"-{compare_colors[n]}"
+
+                self.ax[self.n].plot(xs, ys, f"-{compare_colors[n]}",label=compare_labels[n], linewidth=2)
+                # self.ax[self.n].set_xlim([x.min()-10000, x.max()+10000])
+                # self.ax[self.n].set_ylim([y.min()-10000, y.max()+10000])
+                #self.ax[self.n].scatter(x, y,c='r', s=10,marker=compare_markers[n],label=compare_labels[n])
+            else:
+                self.ax[self.n].scatter(x, y,c=compare_colors[n],s=compare_sizes[n], marker=compare_markers[n],label=compare_labels[n])
         
-    def _init_plot(self, number_of_sliders: int) -> None:
-        import matplotlib.pyplot as plt
-        from matplotlib.gridspec import GridSpec
-        if not self.vars:
-            self.fig, self.ax = plt.subplots(1, 1)
-        else:
-            cols = int(np.ceil(len(self.vars)**0.5))
-            rows = int(np.ceil(len(self.vars)/cols))
-            if number_of_sliders == 1:
+    # def _init_plot(self, number_of_sliders: int) -> None:
+    #     import matplotlib.pyplot as plt
+    #     from matplotlib.gridspec import GridSpec
+    #     if not self.vars:
+    #         self.fig, self.ax = plt.subplots(1, 1)
+    #     else:
+    #         cols = int(np.ceil(len(self.vars)**0.5))
+    #         rows = int(np.ceil(len(self.vars)/cols))
+    #         if number_of_sliders == 1:
             
-                self.fig = plt.figure(figsize=(12, 8))
-                outer = self.fig.add_gridspec(2, 1, height_ratios=[15, 1], hspace=0.05)
+    #             self.fig = plt.figure(figsize=(12, 8))
+    #             outer = self.fig.add_gridspec(2, 1, height_ratios=[15, 1], hspace=0.05)
 
-                # top area subdivided into rows x cols for your maps
-                top = outer[0].subgridspec(rows, cols, hspace=0.3, wspace=0.2)
-                axs = []
-                for i in range(rows):
-                    row_axes = []
-                    for j in range(cols):
-                        ax = self.fig.add_subplot(top[i, j])
-                        row_axes.append(ax)
-                    axs.append(row_axes)
-                self.ax = np.array(axs)  # shape (rows, cols)
+    #             # top area subdivided into rows x cols for your maps
+    #             top = outer[0].subgridspec(rows, cols, hspace=0.3, wspace=0.2)
+    #             axs = []
+    #             for i in range(rows):
+    #                 row_axes = []
+    #                 for j in range(cols):
+    #                     ax = self.fig.add_subplot(top[i, j])
+    #                     row_axes.append(ax)
+    #                 axs.append(row_axes)
+    #             self.ax = np.array(axs)  # shape (rows, cols)
 
-                # bottom control area (single axes you can hide)
-                ax_controls = self.fig.add_subplot(outer[1])
-                ax_controls.axis('off')
-            elif number_of_sliders == 0:
+    #             # bottom control area (single axes you can hide)
+    #             ax_controls = self.fig.add_subplot(outer[1])
+    #             ax_controls.axis('off')
+    #         elif number_of_sliders == 0:
 
-                self.fig, self.ax = plt.subplots(rows, cols)
+    #             self.fig, self.ax = plt.subplots(rows, cols)
 
             
             
-            self.ax = np.atleast_1d(self.ax).ravel()
-            self.cbar = np.full(len(self.ax), None)
-            self.cont = np.full(len(self.ax), None)
-            self.arrows = np.full(len(self.ax), None)
-            self.coast_added = np.full(len(self.ax), False)
-
+    #         self.ax = np.atleast_1d(self.ax).ravel()
+    #         self.cbar = np.full(len(self.ax), None)
+    #         self.cont = np.full(len(self.ax), None)
+    #         self.arrows = np.full(len(self.ax), None)
+    #         self.coast_added = np.full(len(self.ax), False)
+            
 
     def init_plot(self, number_of_sliders: int) -> None:
         """
@@ -333,6 +342,8 @@ class QuickLookManager:
         self.coast_collection = None
         self.coast_added = []
         self.corners = None
+        self.compare_plotted = False
+        
 
     def start(self, proj, compare: "Skeleton", contour: bool , mag: bool, dir: bool, arrows: bool, arrow_vars: dict[str, str], wrt: Optional[str], sparse: bool, show: bool, coastline: bool, res: str, compare_colors: list[str], compare_markers: list[str], compare_sizes: list[float], compare_labels:list[str]):
         import matplotlib.pyplot as plt
