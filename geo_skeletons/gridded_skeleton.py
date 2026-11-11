@@ -131,6 +131,98 @@ class GriddedSkeleton(Skeleton):
             points = PointSkeleton(x=x, y=y, crs=crs)
         return self.resample.grid(points, engine='ravel', verbose=verbose)
 
+    def _determine_slice_inds(self, x_slice, y_slice, xstr:str, ystr:str, crop:str):
+        # lon and lat are tuples: lon = (lon0, lon1); lat = (lat0, lat1)
+        if x_slice is not None:
+            x0, x1 = x_slice.start, x_slice.stop
+        else:
+            x0, x1 = None, None
+        if y_slice is not None:
+            y0, y1 = y_slice.start, y_slice.stop
+        else:
+            y0, y1 = None, None
+
+        # get 2D arrays (y, x)
+        if xstr == 'x':
+            x_arr = self.xgrid()
+            y_arr = self.ygrid()
+        else:
+            x_arr = self.longrid()
+            y_arr = self.latgrid()
+
+        # build pointwise conditions (handles wrap-around separately if needed)
+        if x0 is not None:
+            x_cond = (x_arr >= x0) & (x_arr < x1)
+        else:
+            x_cond = None
+        if y0 is not None:
+            y_cond = (y_arr >= y0) & (y_arr < y1)
+        else:
+            y_cond = None
+
+        # both conditions must be true at the same grid point
+        if x0 is not None and y0 is not None:
+            both = x_cond & y_cond  # shape (y, x)
+        elif x0 is not None:
+            both = x_cond
+        elif y0 is not None:
+            both = y_cond
+
+        # rows (y indices) and cols (x indices) that contain at least one True
+        mask_rows = np.any(both, axis=1)  # length = ny
+        mask_cols = np.any(both, axis=0)  # length = nx
+
+        ys = np.where(mask_rows)[0]
+        xs = np.where(mask_cols)[0]
+        if ys.size == 0 or xs.size == 0:
+            raise ValueError(f"No data found inside {xstr}={x_slice}, {ystr}={y_slice}")
+
+        x_slice = slice(int(xs.min()), int(xs.max()) + 1)
+        y_slice = slice(int(ys.min()), int(ys.max()) + 1)
+
+        return x_slice, y_slice
+        
+
+    def sel(self, crop: str = 'outer', name: Optional[str] = None, **kwargs) -> "Skeleton":
+        if crop not in ['inner', 'outer']:
+            raise ValueError(f"'crop' needs to be 'outer' or 'inner', not {crop}")
+        lon_slice = kwargs.get("lon")
+        lat_slice = kwargs.get("lat")
+        x_slice = kwargs.get("x")
+        y_slice = kwargs.get("y")
+
+        # Check if we are selecting using lon/lat in cartesian or x/y in spherical. Then we must determine inds
+        lon_lat_inverse_search = ('lon' in kwargs.keys() or 'lat' in kwargs.keys()) and self.core.is_projected()
+        x_y_inverse_search = ('x' in kwargs.keys() or 'y' in kwargs.keys()) and not self.core.is_projected()
+
+        if lon_lat_inverse_search: 
+            if isinstance(lon_slice, slice) and isinstance(lat_slice, slice):
+                slice_inds_x, slice_inds_y = self._determine_slice_inds(lon_slice, lat_slice, "lon", "lat", crop='outer')
+        elif x_y_inverse_search:
+            if isinstance(x_slice, slice) and isinstance(y_slice, slice):
+                slice_inds_x, slice_inds_y = self._determine_slice_inds(x_slice, y_slice, "x", "y", crop='inner')
+
+        if lon_slice is not None:
+            del kwargs["lon"]
+        if lat_slice is not None:
+            del kwargs["lat"]
+        if x_slice is not None:
+            del kwargs["x"]
+        if y_slice is not None:
+            del kwargs["y"]
+
+        data = self.isel(**{self.core.x_str:slice_inds_x, self.core.y_str: slice_inds_y})
+
+        new_data = data.from_ds(
+            data.ds().sel(**kwargs),
+            data_vars=data.core.non_coord_objects(),
+            keep_ds_names=True,
+            name=(name or self.name),
+        )
+
+        if not new_data.core.is_projected():
+            new_data.proj.set_utm(self.proj.utm())
+        return new_data
  
     def _quicklook_quiver(self, ax, arrow_data: np.ndarray, proj:str, var:str, wrt: str, sparse):
         """This is called by the quicklook method of the Skelton class"""
