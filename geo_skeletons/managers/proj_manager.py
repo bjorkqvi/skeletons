@@ -409,15 +409,15 @@ class ProjManager:
 
     
 
-    def _calculate_rotation_alpha(self, lon, lat, target_crs: CRS) -> np.ndarray:
+    def _calculate_rotation_alpha(self, lon, lat, target_crs: CRS, chunks) -> np.ndarray:
         """Calculates the rotation angle alpha from lon-lat to the set CRS"""
         saved_alpha = self._alpha.get(target_crs)
         if saved_alpha is not None:
             return saved_alpha
-        x, y = _xy(lon=lon, lat=lat, crs=target_crs)
+        x, y = _xy(lon=lon, lat=lat, crs=target_crs, chunks=chunks)
         # Shift slightly towards north
         dlat = 1e-5
-        x2, y2 = _xy(lon=lon, lat=lat+dlat, crs=target_crs)
+        x2, y2 = _xy(lon=lon, lat=lat+dlat, crs=target_crs, chunks=chunks)
 
         alpha =np.arctan2(y2-y, x2-x)-np.pi/2
         self._alpha[target_crs] = alpha
@@ -426,7 +426,7 @@ class ProjManager:
     
 
 
-    def _rotate_u_v(self, x_data: xr.DataArray, y_data: xr.DataArray, lon: np.ndarray, lat: np.ndarray, grid_shape: tuple[int], target_crs: CRS):
+    def _rotate_u_v(self, x_data: xr.DataArray, y_data: xr.DataArray, lon: np.ndarray, lat: np.ndarray, grid_shape: tuple[int], target_crs: CRS, chunks=None):
         """Rotates x,y component data to the set coordinate reference system """
         if x_data is None or y_data is None:
             raise ProjectionError(f"Data for both components not found. Cannot rotate!")
@@ -434,7 +434,7 @@ class ProjManager:
         if target_crs is None:
             raise ProjectionError(f"No projection given. Cannot rotate!")
 
-        alpha = self._calculate_rotation_alpha(lon, lat, target_crs)
+        alpha = self._calculate_rotation_alpha(lon, lat, target_crs, chunks)
         #alpha = _broadcast_alpha_to_data_array(alpha, x_data, y_data, grid_shape)
         alpha = _broadcast_alpha_to_target(alpha, grid_shape=grid_shape, target_shape=x_data.shape)
         
@@ -444,7 +444,7 @@ class ProjManager:
         return x_rot, y_rot
     
     
-    def _unrotate_u_v(self,  x_data: xr.DataArray, y_data: xr.DataArray, lon: np.ndarray, lat: np.ndarray, grid_shape: tuple[int], source_crs: CRS):
+    def _unrotate_u_v(self,  x_data: xr.DataArray, y_data: xr.DataArray, lon: np.ndarray, lat: np.ndarray, grid_shape: tuple[int], source_crs: CRS, chunks=None):
         """*Unrotates x,y component data from the set coordinate reference system """
 
         if x_data is None or y_data is None:
@@ -453,7 +453,7 @@ class ProjManager:
         if source_crs is None:
             raise ProjectionError(f"No projection given. Cannot unrotate!")
 
-        alpha = self._calculate_rotation_alpha(lon, lat, source_crs)
+        alpha = self._calculate_rotation_alpha(lon, lat, source_crs, chunks)
         alpha = -alpha
         #alpha = _broadcast_alpha_to_data_array(alpha, x_data, y_data, grid_shape)
         alpha = _broadcast_alpha_to_target(alpha, grid_shape=grid_shape, target_shape=x_data.shape)
