@@ -400,33 +400,33 @@ class CoordinateManager:
                 masks = [
                     var
                     for var in self._added_masks.values()
-                    if self.coords(var.x.coord_group) != self.coords("spatial")
+                    if self.coords(var.coord_group) != self.coords("spatial")
                 ]
         elif coord_group == "grid":
             if strict:
                 masks = [
                     var
                     for var in self._added_masks.values()
-                    if var.x.coord_group in [coord_group, "spatial"]
+                    if var.coord_group in [coord_group, "spatial"]
                 ]
             else:
                 masks = [
                     var
                     for var in self._added_masks.values()
-                    if self.coords(var.x.coord_group) in [self.coords(coord_group), self.coords("spatial")]
+                    if self.coords(var.coord_group) in [self.coords(coord_group), self.coords("spatial")]
                 ]
         else:
             if strict:
                 masks = [
                     var
                     for var in self._added_masks.values()
-                    if var.x.coord_group == coord_group
+                    if var.coord_group == coord_group
                 ]
             else:
                 masks = [
                     var
                     for var in self._added_masks.values()
-                    if self.coords(var.x.coord_group) == self.coords(coord_group)
+                    if self.coords(var.coord_group) == self.coords(coord_group)
                 ]
 
 
@@ -508,39 +508,39 @@ class CoordinateManager:
                 masks = [
                     var
                     for var in self._added_mask_points.values()
-                    if var.x.coord_group != "spatial"
+                    if var.coord_group != "spatial"
                 ]
             else:
                 masks = [
                     var
                     for var in self._added_mask_points.values()
-                    if self.coords(var.x.coord_group) != self.coords("spatial")
+                    if self.coords(var.coord_group) != self.coords("spatial")
                 ]
         elif coord_group == "grid":
             if strict:
                 masks = [
                     var
                     for var in self._added_mask_points.values()
-                    if var.x.coord_group in [coord_group, "spatial"]
+                    if var.coord_group in [coord_group, "spatial"]
                 ]
             else:
                 masks = [
                     var
                     for var in self._added_mask_points.values()
-                    if self.coords(var.x.coord_group) in [self.coords(coord_group), self.coords("spatial")]
+                    if self.coords(var.coord_group) in [self.coords(coord_group), self.coords("spatial")]
                 ]
         else:
             if strict:
                 masks = [
                     var
                     for var in self._added_mask_points.values()
-                    if var.x.coord_group == coord_group
+                    if var.coord_group == coord_group
                 ]
             else:
                 masks = [
                     var
                     for var in self._added_mask_points.values()
-                    if self.coords(var.x.coord_group) == self.coords(coord_group)
+                    if self.coords(var.coord_group) == self.coords(coord_group)
                 ]
         return [mask.point_name for mask in masks]
 
