@@ -75,13 +75,15 @@ def scipy_regrid_gridded_data(data, new_grid, new_data, verbose, method: str='ne
                 logger.log.info("Data doesn't cover requested area. Trying to see if it is a +-180 longitude wrapping issue...")
             x = np.concatenate(([x[-1]-360], x, [x[0]+360]))
             x_expanded = True
-    
+    bounds_error = True
+    fill_value = np.nan
     if data_doesnt_cover_request(x,y,xq,yq):
         x, y = data.lon(native=True), data.lat(native=True)
         if logger.is_verbose(verbose):
-            logger.log.info(f"Data ({data.core.x_str}={data.edges(data.core.x_str)}, {data.core.y_str}={data.edges(data.core.y_str)}) doesnt cover new grid ({data.core.x_str}=({min(xq):.4f}, {max(xq):.4f}, {data.core.y_str}=({min(yq):.4f}, {max(yq):.4f})). Redirecting interpolation to {scipy_regrid_point_data}")
-        new_data = scipy_regrid_point_data(data, new_grid, new_data, verbose, method=method, drop_nan=drop_nan, mask_nan=mask_nan,**kwargs)
-        return new_data
+            logger.log.info(f"Data ({data.core.x_str}={data.edges(data.core.x_str)}, {data.core.y_str}={data.edges(data.core.y_str)}) doesnt cover new grid ({data.core.x_str}=({min(xq):.4f}, {max(xq):.4f}, {data.core.y_str}=({min(yq):.4f}, {max(yq):.4f})). Fill_value will be np.nan!")
+            bounds_error = False
+        #new_data = scipy_regrid_point_data(data, new_grid, new_data, verbose, method=method, drop_nan=drop_nan, mask_nan=mask_nan,**kwargs)
+        #return new_data
 
     if logger.is_verbose(verbose):
         if mask_nan is not None:
@@ -133,7 +135,7 @@ def scipy_regrid_gridded_data(data, new_grid, new_data, verbose, method: str='ne
                     source_values = copy(source_values)
                     mask = np.isnan(source_values)
                     source_values[mask] = mask_nan
-                interpolator = RegularGridInterpolator(target_points, undask_me(source_values), method=method)
+                interpolator = RegularGridInterpolator(target_points, undask_me(source_values), method=method, bounds_error=bounds_error, fill_value=fill_value)
                 interpolated_values = interpolator(qp)
                 
                 new_data.set(var_name, interpolated_values, fit_to_data=True)
