@@ -2846,6 +2846,61 @@ class Skeleton:
         **kwargs can be used for slicing"""
         return self.get("inds", **kwargs)
 
+    def corners(self, proj: str,
+        native: bool = False,
+        strict: bool = False,
+        crs: Optional[CRSValue] = None,
+        expansion_factor: Optional[float] = None,):
+        """The x- and y-coordinates for the corners of a GriddedSkeleton
+        
+        Args:
+            proj (str): Projection for the corners. Must be one of:
+                - `'xy'`: Projected corners.
+                - `'lonlat'`: Sperical corners.
+            native (bool, optional): If `True`, returns the edges in the native coordinate 
+                reference system (CRS) without any transformations. Defaults to `False`.
+            strict (bool, optional): If `True`, returns None if edges required in non-native system. 
+                Defaults to `False`.
+            crs (Optional[CRSValue], optional): The coordinate reference system 
+                to use for transformations. Can be specified as an EPSG code (e.g., `4326`), 
+                a CRS string, UTM Zone (e.g. (33, 'W')) or a dictionary. If `None`, defaults to the Skeleton's CRS. 
+                Defaults to `None`.
+            expansion_factor (Optional[float], optional): A factor to expand the edges 
+                beyond their original range. For example, an `expansion_factor=1.1` expands 
+                the edges by 10% on either side. If `None`, no expansion is applied. 
+                Defaults to `None`.
+        
+        Returns:
+            tuple[np.ndarray, np.ndarray]: Numpy arrays of the coordinates for the corner.
+            Given in counterclockwise direction:
+            [x0,x1,x2,x3], [y0,y1,y2,y3]
+
+             (x3, y3) --- (x2,y2)
+                |           |
+                |           |
+                |           |
+             (x0, y0) --- (x1,y1) 
+
+
+            If corners can not be determines, all values are None
+        """
+        if not self.is_gridded():
+            raise SkeletonError(f"Corners can only be calculated for a GriddedSkeleton!")
+
+        if proj not in ['xy', 'lonlat']:
+            raise ValueError(f"'proj' must be 'xy' or 'lonlat', not {proj}!")
+        
+        slice_coord = 'x' if proj == 'xy' else 'lon'
+        x0, x1 = self.isel(**{self.core.y_str: 0}).edges(coord=slice_coord, strict=strict, crs=crs, expansion_factor=expansion_factor)
+        x3, x2 = self.isel(**{self.core.y_str: self.ny()-1}).edges(coord=slice_coord, strict=strict, crs=crs, expansion_factor=expansion_factor)
+
+        slice_coord = 'y' if proj == 'xy' else 'lat'
+        y0, y3 = self.isel(**{self.core.x_str: 0}).edges(coord=slice_coord, strict=strict, crs=crs, expansion_factor=expansion_factor)
+        y1, y2 = self.isel(**{self.core.x_str: self.nx()-1}).edges(coord=slice_coord, strict=strict, crs=crs, expansion_factor=expansion_factor)
+        
+        return np.array([x0,x1,x2,x3]), np.array([y0,y1,y2,y3])
+
+
     def edges(
         self,
         coord: str,
@@ -3102,11 +3157,11 @@ class Skeleton:
         self, x: np.ndarray, y: np.ndarray, fast: bool, npoints: int
     ) -> dict[str, np.ndarray]:
         """Finds the indeces of nearest points and distances if x,y coordinates are provided"""
-        if self.core.is_projected() and self.proj.crs() is None:
+        if self.proj.is_engineering():
             lat, lon = None, None
             self_proj = None
         else:
-            if not self.core.is_projected():
+            if not self.core.is_cartesian():
                 self_proj = self.proj.utm()
             else:
                 self_proj = self.proj.crs()
