@@ -397,13 +397,13 @@ class ProjManager:
 
 
 
-    def _xy(self, lon: np.ndarray, lat: np.ndarray, crs: Optional[Union[int, str]]=None) -> np.ndarray:
+    def _xy(self, lon: np.ndarray, lat: np.ndarray, crs: Optional[Union[int, str]]=None, chunks=None) -> np.ndarray:
         """Calculates projected x coordinates based on given lon,lat-coordinates and the set (or given) CRS projection"""
         crs = self.to_crs(crs) or self.utm()
         if self.is_engineering():
             logger.log.info("Can't transform lon-lat without a projection!")
             return None, None
-        x, y =  _xy(lon=lon, lat=lat, crs=crs)
+        x, y =  _xy(lon=lon, lat=lat, crs=crs, chunks=chunks)
         return x, y
         
 
@@ -518,12 +518,13 @@ def _broadcast_alpha_to_target(alpha: np.ndarray, grid_shape: tuple[int, ...], t
 #     alpha = broadcast_alpha_to_target(alpha, target_shape=x_data.shape)
 #     return alpha
 
-def _xy(lon: np.ndarray, lat: np.ndarray, crs: Union[int, str]) -> tuple[np.ndarray, np.ndarray]:
+def _xy(lon: np.ndarray, lat: np.ndarray, crs: Union[int, str], chunks) -> tuple[np.ndarray, np.ndarray]:
     """Calculates x and y coordinates based on given projected x,y-coordinates and the set (or given) CRS projection"""
     if not isinstance(crs, tuple):
         x, y = _pyproj_xy(lon=tuple(lon), lat=tuple(lat), crs=crs)
     else:
-        x, y =_utm_xy(lon=tuple(lon), lat=tuple(lat), utm=crs)
+        x, y =_utm_xy(lon=tuple(lon), lat=tuple(lat), utm=crs, chunks=chunks)
+
     return x, y
 
 def _lonlat(x: np.ndarray, y: np.ndarray, crs: Union[int, str]) -> tuple[np.ndarray, np.ndarray]:
@@ -550,13 +551,7 @@ def _utm_lonlat(x: tuple[float], y: tuple[float], utm: tuple[int, str]) -> tuple
     )
     return np.array(lon), np.array(lat)
 
-
-@lru_cache(maxsize=10)
-def _utm_xy(lon: tuple[float], lat: tuple[float], utm: tuple[int, str]) -> tuple[np.ndarray, np.ndarray]:
-    """Calculates y-coordinates based on given lon,lat-coordinates and the set UTM-zone.
-
-    latitudes higher than 84 or lower than -80 will produce np.nan"""
-
+def _utm_xy_from_block(lon: tuple[float], lat: tuple[float], utm: tuple[int, str]):
     assert len(lon) == len(
         lat
     ), f"lon and lat vectors need to be of equal length ({len(lon)}, {len(lat)})!"
@@ -587,7 +582,34 @@ def _utm_xy(lon: tuple[float], lat: tuple[float], utm: tuple[int, str]) -> tuple
     if not np.all(good_mask):
         y[np.logical_not(good_mask)] = np.nan
         x[np.logical_not(good_mask)] = np.nan
+    
+    # Explicit 2D array (n_block, 2)
+    return np.stack((x, y), axis=1)
 
+
+@lru_cache(maxsize=10)
+def _utm_xy(lon: tuple[float], lat: tuple[float], utm: tuple[int, str], chunks) -> tuple[np.ndarray, np.ndarray]:
+    """Calculates y-coordinates based on given lon,lat-coordinates and the set UTM-zone.
+
+    latitudes higher than 84 or lower than -80 will produce np.nan"""
+    if chunks is None:
+        stacked = _utm_xy_from_block(lon=lon, lat=lat, utm=utm)
+    else:
+        import dask.array as da
+        from functools import partial
+        lat_da = da.from_array(lat, chunks=chunks)
+        lon_da = da.from_array(lon, chunks=chunks)
+        stacked = da.map_blocks(
+            partial(_utm_xy_from_block, utm=utm),
+            lon_da,
+            lat_da,
+            dtype=float,          # output dtype
+            new_axis=1,
+            chunks=(lon_da.chunks[0], (2,)),
+        )
+
+    x = stacked[:,0]
+    y = stacked[:,1]
     return x, y
 
 @lru_cache(maxsize=10)

@@ -957,7 +957,7 @@ class Skeleton:
     def dropnan(self, var: Optional[Union[str, list[str]]]=None):
         """Returns a skeleton with all NaN-values dropped for certain variables."""
         if len(self.core.data_vars()) == 0:
-            raise SkeletonError(f"No data variables prsent. Can't drop NaN-values.")
+            raise SkeletonError(f"No data variables present. Can't drop NaN-values.")
         if var is None:
             if len(self.core.data_vars()) == 1:
                 var = self.core.data_vars()[0]
@@ -976,7 +976,24 @@ class Skeleton:
 
         return data
             
+    def fillnan(self, val, var: Optional[Union[str, list[str]]]=None):
+        """Returns a skeleton with all NaN-values dropped for certain variables."""
+        
+        if len(self.core.data_vars()) == 0:
+            raise SkeletonError(f"No data variables present. Can't drop NaN-values.")
+        data = deepcopy(self)
+        if var is None:
+            var = data.core.data_vars()
+            var = [dv for dv in var if dv not in self._ds_manager.empty_vars()]
+        elif not isinstance(var, list):
+            var = [var]
 
+        for v in var:
+            if data.get(v) is not None: 
+                mask = np.isnan(data.get(v))
+                data.apply_mask(mask, val, var=v)
+
+        return data
 
     def _determine_slice_inds(self, x_slice, y_slice, x: str, y: str) -> np.ndarray:
         """Determines the indeces of e.g. a lon-slice for a PointSkeleton"""
@@ -1055,7 +1072,7 @@ class Skeleton:
         var_inds = _determine_inds(var_slice, self.get(name))
         return var_inds
 
-    def apply_mask(self, mask: np.ndarray[bool], val, coord: Optional[str] = None) -> None:
+    def apply_mask(self, mask: np.ndarray[bool], val, coord: Optional[str] = None, var: Optional[Union[str, list[str]]]=None) -> None:
         """Applies a value on a mask defined over a coordinate.
         
         mask: boolean mask
@@ -1067,15 +1084,22 @@ class Skeleton:
             size = self.size(coord)
         else:
             raise NotImplementedError(f"apply_mask only implemented for spatial coords for now!")
-            size = self.get(coord).shape
+        
+        
 
         if size != mask.shape:
             raise SkeletonError(f"The shape of the mask ({mask.shape}) doesn't fit the shape of '{coord}' ({size})!")
 
-        for var in self.core.data_vars():
-            data = self.get(var)
+        if var is None:
+            var = self.core.data_vars()
+            var = [dv for dv in var if dv not in self._ds_manager.empty_vars()]
+        elif not isinstance(var, list):
+            var = [var]
+
+        for v in var:
+            data = self.get(v)
             data[mask] = val
-            self.set(var, data)
+            self.set(v, data)
 
 
         
@@ -1895,12 +1919,16 @@ class Skeleton:
                 if numer_of_non_trivial_dims != len(self.coord_squeeze(coords)):
                     raise DataWrongDimensionError(numer_of_non_trivial_dims, number_of_non_trivial_coords)
 
-                if set(coords) == set(self.coord_squeeze(self.core.coords(coord_type))):
-                    squeezed_coords = coords
-                elif set(coords) == set(self.core.coords(coord_type)):
-                    squeezed_coords = coords
-                else:
+                if not set(coords).issubset(set(self.core.coords(coord_type))):
                     raise UnknownCoordinateError(f"Some of the provided coordinates are unknown: {coords}")
+                squeezed_coords = self.coord_squeeze(coords)                
+                
+                #if set(coords) == set(self.coord_squeeze(self.core.coords(coord_type))):
+                #    squeezed_coords = coords
+                #elif set(coords) == set(self.core.coords(coord_type)):
+                #    squeezed_coords = coords
+                #else:
+                    
             
             data = reshape_manager.explicit_reshape(
                 data.squeeze(),
@@ -2467,20 +2495,152 @@ class Skeleton:
 
         self.ds(compile=compile, wrt=wrt).to_netcdf(filename, **kwargs)
 
-    def to_pos(self, filename: str, var: Optional[str]=None, proj: Optional[str] = None):
+    def _to_pos_sp(self, filename, proj, var):
+            if proj is None:
+                x, y = self.xy(native=True)
+            elif proj == 'xy':
+                x, y = self.xy()
+            elif proj == 'lonlat':
+                x, y = self.lonlat()
+            data = self.get(var).ravel()
+
+            with open(filename,'w') as f:
+                f.write(f'View "{var}"'+ ' {\n')
+                for x,y,h in zip(x,y,data):
+                    if np.isnan(h):
+                        continue
+                    f.write(f"SP({x}, {y}, 0)"+"{" + f"{h}" + "};\n")
+
+                f.write("};\n")
+    def _to_pos_sq(self, filename, proj, var):
+        xvec,yvec = self.x(native=True), self.y(native=True)
+        with open(filename, "w") as f:
+            f.write(f'View "{var}"'+' {\n')
+            for i in range(self.size('spatial')[0] - 1):
+                data = self.get(var, dask=False)
+                for j in range(self.size('spatial')[1] - 1):
+                    print(f"row={i}, col={j}")
+                    x0, y0, v0 = float(xvec[j]), float(yvec[i]), float(data[i, j])
+                    x1, y1, v1 = float(xvec[j + 1]), float(yvec[i]), float(data[i, j + 1])
+                    x2, y2, v2 = float(xvec[j + 1]), float(yvec[i+1]), float(data[i+1, j + 1])
+                    x3, y3, v3 = float(xvec[j]), float(yvec[i+1]), float(data[i+1, j])
+                    
+                    if proj=='xy':
+
+                        xs, ys = self.proj._xy(xvec[j:j+2], yvec[i:i+2], crs=self.proj.utm())
+                        x0, x1 = tuple(xs)
+                        y0, y1 = tuple(ys)
+                        
+                    elif proj == 'lonlat':
+                        xs, ys = self.proj._lonlat(xvec[j:j+2], yvec[i:i+2], crs=self.proj.crs())
+                        x0, x1 = tuple(xs)
+                        y0, y1 = tuple(ys)
+                    
+                    # Skip NaN cells and fill single nan values
+                    vals = np.array([v0, v1, v2, v3])
+                    if np.isnan(vals).all():
+                        continue
+                    elif np.isnan(vals).any():
+                        mask = np.isnan(vals)
+                        vals[mask] = np.nanmin(vals)
+                    
+                    f.write(
+                        f"SQ({x0},{y0},0,{x1},{y1},0,{x2},{y2},0,{x3},{y3},0){{{vals[0]},{vals[1]},{vals[2]},{vals[3]}}};\n"
+                    )
+            f.write("};\n")
+
+    def _to_pos_sq_saturated(self, filename, proj, var, max_val, min_val):
+        def expand_while_saturated(data, row, col):
+            ct = 1
+            while col+ct < Nx-1 and col+ct < Ny-1:
+                # Edge of forbidden cols is ok, since we need squares to connect
+                block = [col + ct in fc[0] for fc in forbidden_cols]
+                if np.any(block):
+                    return ct
+                cut = data[row:row+ct+1, col:col+ct+1]
+                if np.min(cut) >= max_val:
+                    ct += 1
+                elif np.max(cut) <= min_val:
+                    ct += 1
+                else:
+                    return np.maximum(ct-1, 1)
+            return ct
+            
+
+        xvec,yvec = self.x(native=True), self.y(native=True)
+        data = self.get(var, dask=False)
+        row = -1
+        Ny, Nx = self.size('spatial')
+        forbidden_cols = []
+        with open(filename, "w") as f:
+            f.write(f'View "{var}"'+' {\n')
+            
+            while row < Ny-2:
+                col = 0
+                row += 1
+                forbidden_cols = [[fc[0], fc[1]-1] for fc in forbidden_cols]
+                forbidden_cols = [fc for fc in forbidden_cols if fc[1]>0]
+                print(f'row={row}/{Ny}')
+                while col < Nx-2:
+                    block = [col in fc[0] for fc in forbidden_cols]
+                    if np.any(block):
+                        col += 1
+                        continue
+                    ct = expand_while_saturated(data, row, col)
+
+                    # Order needs to be clockwise or counterclockwise (here counter clockwise)
+                    v0, v1, v2, v3 = data[row, col], data[row, col+ct], data[row+ct, col+ct], data[row+ct, col]
+                    x0, x1, x2, x3 = xvec[col], xvec[col+ct], xvec[col+ct], xvec[col]
+                    y0, y1, y2, y3 = yvec[row], yvec[row], yvec[row+ct], yvec[row+ct]
+
+                    if ct > 1:
+                        # Edge of this square is ok to start next square, since they need to connect
+                        # Use these blocks for ct rounds
+                        forbidden_cols.append([range(col, col+ct),ct])
+
+
+                    # If we need reprojecting from lon-lat to xy or vice versa
+                    if proj=='xy':
+                        (x0, x1, x2, x3), (y0, y1, y2, y3) = self.proj._xy([x0,x1, x2, x3], [y0,y1,y2,y3], crs=self.proj.utm())
+                    elif proj == 'lonlat':
+                        (x0, x1, x2, x3), (y0, y1, y2, y3) = self.proj._lonlat([x0,x1, x2, x3], [y0,y1,y2,y3], crs=self.proj.crs())
+                    
+ 
+                    
+                    vals = np.array([v0, v1, v2, v3])
+
+                    # print(f"row=({row}, {row+ct}), col=({col}, {col+ct}), ct={ct}")
+                    # print(f"x=({x0:.4f}, {x1:.4f}, {x2:.4f}, {x3:.4f}); y=({y0:.4f}, {y1:.4f}, {y2:.4f}, {y3:.4f})")
+                    # print(f"val in ({np.nanmin(vals)}, {np.nanmax(vals)})")
+                    # print(f'')      
+
+                    # if row == 1 and col > 3931:
+                    #     breakpoint()
+                    col += ct  
+                    # Skip NaN cells and fill single nan values
+                    if np.isnan(vals).all():
+                        continue
+                    elif np.isnan(vals).any():
+                        mask = np.isnan(vals)
+                        vals[mask] = np.nanmin(vals)
+                    
+                    f.write(
+                        f"SQ({x0},{y0},0,{x1},{y1},0,{x2},{y2},0,{x3},{y3},0){{{vals[0]},{vals[1]},{vals[2]},{vals[3]}}};\n"
+                    )
+            f.write("};\n")
+
+
+    def to_pos(self, filename: str, var: Optional[str]=None, proj: Optional[str] = None, geom: str='SP'):
         """Writes the data to a gmsh pos-file. Only 2D-spatial files can be written.
         
         var[str]: The data to be written. No need to specify if only one variable is possible.
         proj[str]: None, 'xy' or 'lonlat'"""
-        if proj is None:
-            x, y = self.xy(native=True)
-        elif proj == 'xy':
-            x, y = self.xy()
-        elif proj == 'lonlat':
-            x, y = self.lonlat()
-        else:
-            raise ValueError(f"'proj' must be None, 'xy', or 'lonlat', not {proj}!")
+        if geom not in ['SP', 'SQ']:
+            raise ValueError(f"'geom' needs to be 'SP' (points) or 'SQ' squares, not {geom}.")
 
+        if geom == 'SQ' and not self.is_gridded():
+            raise SkeletonError("Can only write 'SQ' pos-file froma GriddedSkeleton!")
+        
         if var is None:
             vars = self.core.data_vars('spatial', strict=False)
             vars = list(set(self.core.data_vars('noncoordinate')).intersection(vars))
@@ -2488,14 +2648,24 @@ class Skeleton:
                 raise SkeletonError(f"Several spatial variables found ({vars})! Please specifuly with e.g. with var='{vars[0]}' which one to write.")
             var = vars[0]
 
-        data = self.get(var).ravel()
+        if proj == 'xy' and self.core.is_projected():
+            proj = None
+        elif proj == 'lonlat' and not self.core.is_projected():
+            proj = None
+        
+        
+        if proj is not None and proj not in ['xy', 'lonlat']:
+            raise ValueError(f"'proj' must be None, 'xy', or 'lonlat', not {proj}!")
 
-        with open(filename,'w') as f:
-            f.write(f'View "{var}"'+ ' {\n')
-            for x,y,h in zip(x,y,data):
-                f.write(f"SP({x}, {y}, 0)"+"{" + f"{h}" + "};\n")
 
-            f.write("};\n")
+        if geom == 'SP':
+            self._to_pos_sp(filename, proj, var)
+        elif geom == 'SQ':
+            self._to_pos_sq(filename, proj, var)
+            #self._to_pos_sq_saturated(filename, proj, var, 100, 10)
+
+
+
 
     def ds(self, compile: bool = False, wrt: Optional[str] = None) -> Union[xr.Dataset, None]:
         """Returns the underlying xarray Dataset for the Skeleton.
