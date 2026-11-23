@@ -162,7 +162,7 @@ class QuickLookManager:
         # if no variables, make a single axes
         if not getattr(self, "vars", None):
             self.fig, ax_single = plt.subplots(1, 1, figsize=(8, 6))
-            self.ax = np.array([[ax_single]])
+            self.ax = np.array([[ax_single]]).ravel()
             self.controls_ax = None
             self.left_slider_ax = None
             self.right_slider_ax = None
@@ -178,11 +178,16 @@ class QuickLookManager:
             # ensure ndarray of shape (rows, cols)
             axarr = np.asarray(axarr)
             # When rows or cols == 1, reshape appropriately
-            axarr = axarr.reshape(rows, cols)
+            axarr = axarr.ravel()
             self.ax = axarr
             self.controls_ax = None
             self.left_slider_ax = None
             self.right_slider_ax = None
+            self.cbar = np.full(len(self.ax), None)
+            self.cont = np.full(len(self.ax), None)
+            self.arrows = np.full(len(self.ax), None)
+            self.coast_added = np.full(len(self.ax), False)
+            
             return
 
         # CASES 1..3: create a gridspec with reserved slots
@@ -300,9 +305,10 @@ class QuickLookManager:
         for var, var_dict in self.vars.items():
             # cmap = var_dict.get('cmap','viridis') 
             # if cmap == 'twilight':
-            if self.skeleton.core.meta_parameter(var).dir_type() in  ['to', 'from']:
+            meta = self.skeleton.core.meta_parameter(var)
+            if meta is not None and meta.dir_type() in  ['to', 'from']:
                 self.vlim.append((0, 360))
-            elif self.skeleton.core.meta_parameter(var).dir_type() == 'math':
+            elif meta is not None and meta.dir_type() == 'math':
                 self.vlim.append((-np.pi, np.pi))
             else:
                 data = self.skeleton.get(var)
@@ -554,12 +560,13 @@ class QuickLookManager:
                 x, y = self.skeleton.lonlat()
             elif proj == 'crs':
                 x, y = self.skeleton.xy()
-            self.ax.scatter(x,y)
+
+            self.ax[0].scatter(x,y)
             self.plot_compare_grids(compare, proj, compare_colors, compare_markers, compare_sizes, compare_labels)
             
-            __, labels = self.ax.get_legend_handles_labels()
+            __, labels = self.ax[0].get_legend_handles_labels()
             if any(lbl for lbl in labels if not lbl.startswith('_')):
-                self.ax.legend(loc='upper right')
+                self.ax[0].legend(loc='upper right')
  
             return
 
@@ -722,7 +729,7 @@ class QuickLookManager:
                     stepy = int(self.skeleton.ny()/200)
                 else:
                     stepx, stepy = (1, 1)
-                
+
                 if self.cont[self.n] is None:
                     extent = (xe[0], xe[1], ye[0], ye[1])
                     self.cont[self.n] = self.ax[self.n].imshow(data[::stepy, ::stepx], cmap=cmap,norm=norm, extent=extent, interpolation='nearest', origin='lower')
