@@ -330,6 +330,7 @@ class ResampleManager:
 
         if data_vars is None:
             data_vars = self.skeleton.core.data_vars()
+            data_vars = [dv for dv in data_vars if dv not in self.skeleton._ds_manager.empty_vars()]
         else:
             new_data_vars = []
             for var in data_vars:
@@ -397,10 +398,12 @@ class ResampleManager:
             new_data.dask.activate()
         if new_data.core.is_projected():
             new_data.proj.set(self.skeleton.proj.crs())
-        if not drop_vars:
+        if not drop_vars: # Keep non-filtered data as is
             for var in new_data.core.data_vars():
                 if var not in data_vars:
-                    new_data.set(var, self.skeleton.get(var))
+                    old_data = self.skeleton.get(var)
+                    if old_data is not None:
+                        new_data.set(var, old_data)
 
 
         return new_data
