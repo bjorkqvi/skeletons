@@ -133,14 +133,15 @@ class GriddedSkeleton(Skeleton):
 
     def _determine_slice_inds(self, x_slice, y_slice, xstr:str, ystr:str, crop:str):
         # lon and lat are tuples: lon = (lon0, lon1); lat = (lat0, lat1)
+
         if x_slice is not None:
-            x0, x1 = x_slice.start, x_slice.stop
+            x0, x1, x_step = x_slice.start, x_slice.stop, x_slice.step
         else:
-            x0, x1 = None, None
+            x0, x1, x_step = None, None, None
         if y_slice is not None:
-            y0, y1 = y_slice.start, y_slice.stop
+            y0, y1, y_step = y_slice.start, y_slice.stop, y_slice.step
         else:
-            y0, y1 = None, None
+            y0, y1, y_step = None, None, None
 
         # get 2D arrays (y, x)
         if xstr == 'x':
@@ -154,68 +155,120 @@ class GriddedSkeleton(Skeleton):
         if x0 is not None:
             x_cond = (x_arr >= x0) & (x_arr < x1)
         else:
-            x_cond = None
+            x_cond = np.full(x_arr.shape, True)
         if y0 is not None:
             y_cond = (y_arr >= y0) & (y_arr < y1)
         else:
-            y_cond = None
+            y_cond = np.full(y_arr.shape, True)
 
-        # both conditions must be true at the same grid point
-        if x0 is not None and y0 is not None:
-            both = x_cond & y_cond  # shape (y, x)
-        elif x0 is not None:
-            both = x_cond
-        elif y0 is not None:
-            both = y_cond
+        
+        if crop == 'outer': # Include all point within the x-y slices
+            mask_rows = np.any(x_cond & y_cond, axis=1)  # length = ny
+            mask_cols = np.any(x_cond & y_cond, axis=0)  # length = nx
+        
+            ys = np.where(mask_rows)[0]
+            xs = np.where(mask_cols)[0]
+        elif crop == 'inner': # All returned points are witihin the x-y slies
+            mask = x_cond & y_cond
+            rect = largest_true_rectangle(mask)
+            if rect is None:
+                # no True points at all
+                ys = xs = np.array([], dtype=int)
+            else:
+                top, bottom, left, right = rect
+                ys = np.arange(top, bottom + 1)
+                xs = np.arange(left, right + 1)
 
-        # rows (y indices) and cols (x indices) that contain at least one True
-        mask_rows = np.any(both, axis=1)  # length = ny
-        mask_cols = np.any(both, axis=0)  # length = nx
+        else:
+            raise KeyError(f"'crop' needs to be 'outer' of 'inner', not {crop}!")
 
-        ys = np.where(mask_rows)[0]
-        xs = np.where(mask_cols)[0]
+
         if ys.size == 0 or xs.size == 0:
             raise ValueError(f"No data found inside {xstr}={x_slice}, {ystr}={y_slice}")
 
-        x_slice = slice(int(xs.min()), int(xs.max()) + 1)
-        y_slice = slice(int(ys.min()), int(ys.max()) + 1)
+        x_slice = slice(int(xs.min()), int(xs.max()) + 1, x_step)
+        y_slice = slice(int(ys.min()), int(ys.max()) + 1, y_step)
 
         return x_slice, y_slice
         
 
+    def _sel_from_inverse_search(self, crop, **kwargs):
+        """Selects points or slices using the respective indeces
+        
+        Used if
+        
+        1) lon-lat is provided for projected skeleton
+        2) x-y is provided for spherical skeleton
+        
+        Any slices are evaluated using the method 'crop' ['outer', 'inner']
+        Missing slices are treated as None, and kept trivially
+        
+        If single points are provided (as values or lists/arrays), a nearest neighbour search is
+        conducted using yank_points() and skeleton is cut to those points."""
+        if self.core.is_projected(): # Lon-latgiven in a projected grid
+            x_str = 'lon'
+            y_str = 'lat'
+        else:
+            x_str = 'x'
+            y_str = 'y'
+
+        x, y = kwargs.get(x_str), kwargs.get(y_str)
+
+        x_slice = x if isinstance(x, slice) else None
+        y_slice = y if isinstance(y, slice) else None
+        x_val = x if not isinstance(x, slice) and x is not None else None
+        y_val = y if not isinstance(y, slice) and x is not None else None
+        
+        if x_slice is not None or y_slice is not None:
+            slice_inds_x, slice_inds_y = self._determine_slice_inds(x, y, x_str, y_str, crop=crop)
+            return self.isel(**{self.core.x_str:slice_inds_x, self.core.y_str: slice_inds_y})
+
+        if (x_val is not None and y_val is None) or (y_val is not None and x_val is None):
+            if self.core.is_projected():
+                if x_val is not None:
+                    coord_str = 'lon'
+                    val = x_val
+                else:
+                    coord_str = 'lat'
+                    val = y_val
+                raise SkeletonError(f"Can't select from a projected skeleton by providing only {coord_str} = {val}! Give both coordinates, or a slice.")
+            else:                
+                if x_val is not None:
+                    coord_str = 'x'
+                    val = x_val
+                else:
+                    coord_str = 'y'
+                    val = y_val
+                raise SkeletonError(f"Can't select from a speherical skeleton by providing only {coord_str} = {val}! Give both coordinates, or a slice.")
+        
+
+
+        if (x_val is not None) and (y_val is not None): 
+            inds_dict = self.yank_point(**{self.core.x_str:x_val, self.core.y_str: y_val})
+            return self.isel(**{self.core.x_str:inds_dict['inds_x'], self.core.y_str: inds_dict['inds_y']})
+
+
+        
     def sel(self, crop: str = 'outer', name: Optional[str] = None, **kwargs) -> "Skeleton":
         if crop not in ['inner', 'outer']:
             raise ValueError(f"'crop' needs to be 'outer' or 'inner', not {crop}")
-        lon_slice = kwargs.get("lon")
-        lat_slice = kwargs.get("lat")
-        x_slice = kwargs.get("x")
-        y_slice = kwargs.get("y")
 
         # Check if we are selecting using lon/lat in cartesian or x/y in spherical. Then we must determine inds
         lon_lat_inverse_search = ('lon' in kwargs.keys() or 'lat' in kwargs.keys()) and self.core.is_projected()
         x_y_inverse_search = ('x' in kwargs.keys() or 'y' in kwargs.keys()) and not self.core.is_projected()
 
-        if lon_lat_inverse_search: 
-            if (isinstance(lon_slice, slice) or lon_slice is None) and (isinstance(lat_slice, slice) or lat_slice is None):
-                slice_inds_x, slice_inds_y = self._determine_slice_inds(lon_slice, lat_slice, "lon", "lat", crop='outer')
-        elif x_y_inverse_search:
-            if (isinstance(x_slice, slice) or x_slice is None) and (isinstance(y_slice, slice) or y_slice is None):
-                slice_inds_x, slice_inds_y = self._determine_slice_inds(x_slice, y_slice, "x", "y", crop='inner')
-
+        
         if lon_lat_inverse_search or x_y_inverse_search:
-            if lon_slice is not None:
-                del kwargs["lon"]
-            if lat_slice is not None:
-                del kwargs["lat"]
-            if x_slice is not None:
-                del kwargs["x"]
-            if y_slice is not None:
-                del kwargs["y"]
+            data = self._sel_from_inverse_search(crop, **kwargs)
 
-            data = self.isel(**{self.core.x_str:slice_inds_x, self.core.y_str: slice_inds_y})
+            # These will crash sel since inverse search is made on coordinates not in the dataset
+            for var in ['x','y','lon','lat']:
+                if kwargs.get(var,'NA') != 'NA':
+                    del kwargs[var]
         else:
             data = self
 
+        # Select rest using normal sel
         new_data = data.from_ds(
             data.ds().sel(**kwargs),
             data_vars=data.core.non_coord_objects(),
@@ -227,44 +280,44 @@ class GriddedSkeleton(Skeleton):
             new_data.proj.set_utm(self.proj.utm())
         return new_data
  
-    def _quicklook_quiver(self, ax, arrow_data: np.ndarray, proj:str, var:str, wrt: str, sparse):
-        """This is called by the quicklook method of the Skelton class"""
-        if proj is None:
-            xgrid, ygrid = self.xgrid(native=True), self.ygrid(native=True)
-        elif proj == 'lonlat':
-            xgrid, ygrid = self.longrid(), self.latgrid()
-        elif proj == 'xy':
-                xgrid, ygrid = self.xgrid(), self.ygrid()
+    # def _quicklook_quiver(self, ax, arrow_data: np.ndarray, proj:str, var:str, wrt: str, sparse):
+    #     """This is called by the quicklook method of the Skelton class"""
+    #     if proj is None:
+    #         xgrid, ygrid = self.xgrid(native=True), self.ygrid(native=True)
+    #     elif proj == 'lonlat':
+    #         xgrid, ygrid = self.longrid(), self.latgrid()
+    #     elif proj == 'xy':
+    #             xgrid, ygrid = self.xgrid(), self.ygrid()
         
         
-        if sparse:
-            if isinstance(sparse, bool):
-                nr_of_points = 25
-            else:
-                nr_of_points = sparse
-            if len(arrow_data.shape) == 1:
-                step = np.floor(len(arrow_data)/nr_of_points).astype(int)
-                step = np.maximum(step, 1)
-                arrow_data = arrow_data[::step]
-                xgrid = xgrid[::step]
-                ygrid = ygrid[::step]
-            else:
-                xstep = np.floor(arrow_data.shape[1]/nr_of_points).astype(int)
-                ystep = np.floor(arrow_data.shape[0]/nr_of_points).astype(int)
-                xstep = np.maximum(xstep, 1)
-                ystep = np.maximum(ystep, 1)
-                arrow_data = arrow_data[::ystep, ::xstep]
+    #     if sparse:
+    #         if isinstance(sparse, bool):
+    #             nr_of_points = 25
+    #         else:
+    #             nr_of_points = sparse
+    #         if len(arrow_data.shape) == 1:
+    #             step = np.floor(len(arrow_data)/nr_of_points).astype(int)
+    #             step = np.maximum(step, 1)
+    #             arrow_data = arrow_data[::step]
+    #             xgrid = xgrid[::step]
+    #             ygrid = ygrid[::step]
+    #         else:
+    #             xstep = np.floor(arrow_data.shape[1]/nr_of_points).astype(int)
+    #             ystep = np.floor(arrow_data.shape[0]/nr_of_points).astype(int)
+    #             xstep = np.maximum(xstep, 1)
+    #             ystep = np.maximum(ystep, 1)
+    #             arrow_data = arrow_data[::ystep, ::xstep]
 
-                xgrid = xgrid[::ystep, ::xstep]
-                ygrid = ygrid[::ystep, ::xstep]
+    #             xgrid = xgrid[::ystep, ::xstep]
+    #             ygrid = ygrid[::ystep, ::xstep]
 
-        ax.quiver(xgrid, ygrid, np.cos(arrow_data), np.sin(arrow_data), label=f"{var}{wrt}")
+    #     ax.quiver(xgrid, ygrid, np.cos(arrow_data), np.sin(arrow_data), label=f"{var}{wrt}")
 
 
-        return ax
+    #     return ax
     
-    def proj_grid(self, crs, area: str = 'outer',**kwargs) -> "GriddedSkeleton":
-        """Creates a new instance of the class that is based on the projected CRS is the original instance is spherical, and vice versa.
+    def proj_grid(self, crs, crop: str = 'outer',**kwargs) -> "GriddedSkeleton":
+        """Creates a new instance of the class that is based on the projected CRS if the original instance is spherical, and vice versa.
         
         The new grid minimally covers the old grid"""
         def interval_covers(edges, edges2):
@@ -295,7 +348,8 @@ class GriddedSkeleton(Skeleton):
         del coord_dict[not_x_str]
         del coord_dict[not_y_str]
         
-        if area == 'inner':
+        if crop == 'inner':
+            raise NotImplementedError(f"'crop' = 'inner' not implemented!")
             mean_x = sum(self.edges(x_str, crs=crs))/2
             mean_y = sum(self.edges(y_str, crs=crs))/2
             coord_dict[x_str] = (mean_x-dx, mean_x+dx)
@@ -344,13 +398,13 @@ class GriddedSkeleton(Skeleton):
                 coord_dict[x_str] = (coord_dict[x_str][0]+xstep*new_grid.dx(native=True), coord_dict[x_str][1]-xstep*new_grid.dx(native=True))
             new_grid = create_new_grid(coord_dict, crs=crs,**kwargs)
 
-        elif area == 'outer':
+        elif crop == 'outer':
             coord_dict[x_str] = self.edges(x_str, crs=crs)
             coord_dict[y_str] = self.edges(y_str, crs=crs)
             new_grid = create_new_grid(coord_dict, crs=crs,**kwargs)
 
         else:
-            raise ValueError(f"'area' needs to be 'inner' or 'outer', not {area}!")
+            raise ValueError(f"'crop' needs to be 'inner' or 'outer', not {crop}!")
 
         return new_grid
 
@@ -1039,3 +1093,69 @@ class GriddedSkeleton(Skeleton):
         return mask
 
 
+
+
+def largest_true_rectangle(mask: np.ndarray):
+    """
+    Find the largest axis-aligned rectangle consisting only of True in a 2D boolean array.
+
+    Parameters
+    ----------
+    mask : np.ndarray
+        2D boolean array of shape (ny, nx).
+
+    Returns
+    -------
+    top, bottom, left, right : int
+        Indices of the maximal rectangle:
+        - rows: top .. bottom (inclusive)
+        - cols: left .. right (inclusive)
+
+        If no True values are present, returns None.
+    
+    Provided by ChatGTP-5.1 through Sikt AI
+    """
+    if mask.ndim != 2:
+        raise ValueError("mask must be a 2D array")
+
+    ny, nx = mask.shape
+
+    # heights[j] = number of consecutive True cells in column j up to current row
+    heights = np.zeros(nx, dtype=int)
+
+    best_area = 0
+    best_rect = None  # (top, bottom, left, right)
+
+    for i in range(ny):  # for each row
+        # Update heights
+        # If mask[i, j] is True, increment height; else reset to 0
+        heights = np.where(mask[i], heights + 1, 0)
+
+        # Now find largest rectangle in this histogram (heights)
+        # Classic monotonic stack algorithm
+        stack = []  # will store column indices with increasing heights
+        # We append a zero height sentinel to flush the stack at the end
+        for j in range(nx + 1):
+            curr_height = heights[j] if j < nx else 0
+
+            # Maintain increasing stack
+            while stack and curr_height < heights[stack[-1]]:
+                h = heights[stack.pop()]
+                # width = distance to current index or to previous smaller height
+                left_index = stack[-1] + 1 if stack else 0
+                right_index = j - 1
+                width = right_index - left_index + 1
+
+                area = h * width
+                if area > best_area:
+                    best_area = area
+                    # h extends up from row i: height h means rows i - h + 1 .. i
+                    bottom = i
+                    top = i - h + 1
+                    left = left_index
+                    right = right_index
+                    best_rect = (top, bottom, left, right)
+
+            stack.append(j)
+
+    return best_rect
