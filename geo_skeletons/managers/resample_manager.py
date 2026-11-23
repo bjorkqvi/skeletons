@@ -216,7 +216,7 @@ def init_new_class_to_grid(new_class, new_grid, data):
     if new_grid.proj.crs() is not None and new_data.core.is_projected():
         new_data.proj.set(new_grid.proj.crs())
     new_data.name = data.name
-
+    new_data.meta.set(data.meta.get())
     return new_data
 
 REGRID_ENGINES = {'scipy': scipy_regridders, 'ravel': ravel_regridders}
