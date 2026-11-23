@@ -196,10 +196,10 @@ class GriddedSkeleton(Skeleton):
         x_y_inverse_search = ('x' in kwargs.keys() or 'y' in kwargs.keys()) and not self.core.is_projected()
 
         if lon_lat_inverse_search: 
-            if isinstance(lon_slice, slice) and isinstance(lat_slice, slice):
+            if (isinstance(lon_slice, slice) or lon_slice is None) and (isinstance(lat_slice, slice) or lat_slice is None):
                 slice_inds_x, slice_inds_y = self._determine_slice_inds(lon_slice, lat_slice, "lon", "lat", crop='outer')
         elif x_y_inverse_search:
-            if isinstance(x_slice, slice) and isinstance(y_slice, slice):
+            if (isinstance(x_slice, slice) or x_slice is None) and (isinstance(y_slice, slice) or y_slice is None):
                 slice_inds_x, slice_inds_y = self._determine_slice_inds(x_slice, y_slice, "x", "y", crop='inner')
 
         if lon_slice is not None:
@@ -352,7 +352,7 @@ class GriddedSkeleton(Skeleton):
         return new_grid
 
     def xgrid(
-        self, native: bool = False, strict: bool = False,
+        self, native: bool = False, strict: bool = False, crs=None,chunks=None
     ) -> Union[np.ndarray, None]:
         """Returns a meshgrid of projected x-values.
 
@@ -368,11 +368,25 @@ class GriddedSkeleton(Skeleton):
         """
         if not self.core.is_projected() and strict:
             return None
-        x, _ = self.xy(native=native)
-        return np.reshape(x, self.size("spatial"))
+        
+        if self.dask.is_active():
+            chunks = self.dask.chunks
 
+        if chunks is not None:
+            row_len = self.size("spatial")[1]
+            target_bytes = 128 * 2**20   # 128 MiB
+            itemsize = 8                 # float64
+
+            target_elems = target_bytes // itemsize
+            k = max(1, target_elems // row_len)
+            chunks = k * row_len
+
+        x, _ = self.xy(native=native, chunks=chunks,crs=crs)
+        
+        return x.reshape(self.size("spatial"))
+    
     def ygrid(
-        self, native: bool = False, strict: bool = False,
+        self, native: bool = False, strict: bool = False, crs=None,chunks = None
     ) -> Union[np.ndarray, None]:
         """Returns a meshgrid of projected y-values. 
 
@@ -388,8 +402,21 @@ class GriddedSkeleton(Skeleton):
         """
         if not self.core.is_projected() and strict:
             return None
-        _, y = self.xy(native=native)
-        return np.reshape(y, self.size("spatial"))
+        if self.dask.is_active():
+            chunks = self.dask.chunks
+
+        if chunks is not None:
+            row_len = self.size("spatial")[1]
+            target_bytes = 128 * 2**20   # 128 MiB
+            itemsize = 8                 # float64
+
+            target_elems = target_bytes // itemsize
+            k = max(1, target_elems // row_len)
+            chunks = k * row_len
+        
+        _, y = self.xy(native=native, chunks=chunks,crs=crs)
+        
+        return y.reshape(self.size("spatial"))
 
     def longrid(self, native: bool = False, strict: bool = False) -> Union[np.ndarray, None]:
         """Returns a meshgrid of longitude values. For an x-y grid without a projection, returns `None`.
@@ -408,6 +435,8 @@ class GriddedSkeleton(Skeleton):
         lon, _ = self.lonlat(native=native)
         if lon is None:  # Might happen if UTM-zone is not set
             return None
+        if self.dask.is_active():
+            lon = self.dask.dask_me(lon)
         return np.reshape(lon, self.size("spatial"))
 
     def latgrid(self, native: bool = False, strict: bool = False) -> Union[np.ndarray, None]:
@@ -428,6 +457,8 @@ class GriddedSkeleton(Skeleton):
 
         if lat is None:  # Might happen if UTM-zone is not set
             return None
+        if self.dask.is_active():
+            lat = self.dask.dask_me(lat)
         return np.reshape(lat, self.size("spatial"))
 
     def x(
@@ -623,6 +654,7 @@ class GriddedSkeleton(Skeleton):
         native: bool = False,
         strict: bool = False,
         crs: Optional[Union[int, str, dict]] = None,
+        chunks = None,
         **kwargs,
     ) -> tuple[np.ndarray, np.ndarray]:
         """Returns a tuple of x- and y-coordinates for all points.
@@ -667,6 +699,7 @@ class GriddedSkeleton(Skeleton):
         x, y = self.proj._xy(lon=lon,
             lat=lat,
             crs=crs,
+            chunks=chunks
         )
         return x, y
     
