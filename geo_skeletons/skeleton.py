@@ -127,8 +127,7 @@ class Skeleton:
         if chunks is None:
             if hasattr(self, "_chunks"):  # Set by @activate_dask-decorator
                 chunks = self._chunks
-            else:
-                chunks = 'auto'
+        
         self.dask = DaskManager(skeleton=self, chunks=chunks)
         lon, lat = self.lonlat(strict=True)
         x, y = self.xy(strict=True)
