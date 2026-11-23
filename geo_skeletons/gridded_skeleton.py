@@ -202,16 +202,19 @@ class GriddedSkeleton(Skeleton):
             if (isinstance(x_slice, slice) or x_slice is None) and (isinstance(y_slice, slice) or y_slice is None):
                 slice_inds_x, slice_inds_y = self._determine_slice_inds(x_slice, y_slice, "x", "y", crop='inner')
 
-        if lon_slice is not None:
-            del kwargs["lon"]
-        if lat_slice is not None:
-            del kwargs["lat"]
-        if x_slice is not None:
-            del kwargs["x"]
-        if y_slice is not None:
-            del kwargs["y"]
+        if lon_lat_inverse_search or x_y_inverse_search:
+            if lon_slice is not None:
+                del kwargs["lon"]
+            if lat_slice is not None:
+                del kwargs["lat"]
+            if x_slice is not None:
+                del kwargs["x"]
+            if y_slice is not None:
+                del kwargs["y"]
 
-        data = self.isel(**{self.core.x_str:slice_inds_x, self.core.y_str: slice_inds_y})
+            data = self.isel(**{self.core.x_str:slice_inds_x, self.core.y_str: slice_inds_y})
+        else:
+            data = self
 
         new_data = data.from_ds(
             data.ds().sel(**kwargs),
