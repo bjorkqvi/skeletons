@@ -279,56 +279,16 @@ class GriddedSkeleton(Skeleton):
         if not new_data.core.is_projected():
             new_data.proj.set_utm(self.proj.utm())
         return new_data
- 
-    # def _quicklook_quiver(self, ax, arrow_data: np.ndarray, proj:str, var:str, wrt: str, sparse):
-    #     """This is called by the quicklook method of the Skelton class"""
-    #     if proj is None:
-    #         xgrid, ygrid = self.xgrid(native=True), self.ygrid(native=True)
-    #     elif proj == 'lonlat':
-    #         xgrid, ygrid = self.longrid(), self.latgrid()
-    #     elif proj == 'xy':
-    #             xgrid, ygrid = self.xgrid(), self.ygrid()
-        
-        
-    #     if sparse:
-    #         if isinstance(sparse, bool):
-    #             nr_of_points = 25
-    #         else:
-    #             nr_of_points = sparse
-    #         if len(arrow_data.shape) == 1:
-    #             step = np.floor(len(arrow_data)/nr_of_points).astype(int)
-    #             step = np.maximum(step, 1)
-    #             arrow_data = arrow_data[::step]
-    #             xgrid = xgrid[::step]
-    #             ygrid = ygrid[::step]
-    #         else:
-    #             xstep = np.floor(arrow_data.shape[1]/nr_of_points).astype(int)
-    #             ystep = np.floor(arrow_data.shape[0]/nr_of_points).astype(int)
-    #             xstep = np.maximum(xstep, 1)
-    #             ystep = np.maximum(ystep, 1)
-    #             arrow_data = arrow_data[::ystep, ::xstep]
-
-    #             xgrid = xgrid[::ystep, ::xstep]
-    #             ygrid = ygrid[::ystep, ::xstep]
-
-    #     ax.quiver(xgrid, ygrid, np.cos(arrow_data), np.sin(arrow_data), label=f"{var}{wrt}")
-
 
     #     return ax
     
-    def proj_grid(self, crs, crop: str = 'outer',**kwargs) -> "GriddedSkeleton":
+    def proj_grid(self, crs=None, crop: str = 'outer', name: str = None, **kwargs) -> "GriddedSkeleton":
         """Creates a new instance of the class that is based on the projected CRS if the original instance is spherical, and vice versa.
         
         The new grid minimally covers the old grid"""
-        def interval_covers(edges, edges2):
-            if edges[0] < edges2[0]:
-                return False
-            if edges[1] > edges2[1]:
-                return False
-            return True
             
-        def create_new_grid(coord_dict, crs,**kwargs):
-            new_grid = self.__class__(**coord_dict, crs=crs)
+        def create_new_grid(coord_dict, crs, name, **kwargs):
+            new_grid = self.__class__(**coord_dict, crs=crs, name=name)
             if kwargs:
                 new_grid.set_spacing(**kwargs)
             else:
@@ -339,72 +299,46 @@ class GriddedSkeleton(Skeleton):
         if self.core.is_projected():
             x_str, y_str = 'lon', 'lat'
             not_x_str, not_y_str = 'x','y'
-            dx, dy = self.dlon(), self.dlat()
+            crs = None
         else:
             x_str, y_str = 'x','y'
             not_x_str, not_y_str = 'lon', 'lat'
-            dx, dy = self.dx(), self.dy()
+            crs = crs or self.proj.utm()
 
         del coord_dict[not_x_str]
         del coord_dict[not_y_str]
+
         
-        if crop == 'inner':
-            raise NotImplementedError(f"'crop' = 'inner' not implemented!")
-            mean_x = sum(self.edges(x_str, crs=crs))/2
-            mean_y = sum(self.edges(y_str, crs=crs))/2
-            coord_dict[x_str] = (mean_x-dx, mean_x+dx)
-            coord_dict[y_str] = (mean_y-dy, mean_y+dy)
-
-
-            new_grid = create_new_grid(coord_dict, crs=crs,**kwargs)
-        
-            x_too_small, y_too_small = True, True
-            xstep = 10
-            ystep = 10
-            if self.dmx() >= self.dmy():
-                xstep = 10
-                ystep = int(np.round(self.dmx()/self.dmy()))*xstep
-            else:
-                ystep = 10
-                xstep = int(np.round(self.dmy()/self.dmx()))*ystep
-            expansions = []
-            logger.log.info('Iterating to find a grid fitting inside projected parent grid...')
-            while x_too_small or y_too_small:
-
-                x_edge = self.edges(not_x_str)
-                x_edge = (x_edge[0] - self.dlon(native=True), x_edge[1] + self.dlon(native=True))
-
-                if x_too_small and not interval_covers(new_grid.edges(not_x_str), x_edge):
-                    x_too_small = False
-                if y_too_small and (not interval_covers(new_grid.edges(not_y_str), self.edges(not_y_str))):
-                    y_too_small = False
-                if not y_too_small and not interval_covers(new_grid.edges(not_x_str), self.edges(not_y_str)):
-                    x_too_small = False
-
-                if x_too_small:
-                    expansions.append('x')
-                    coord_dict[x_str] = (coord_dict[x_str][0]-xstep*new_grid.dx(native=True), coord_dict[x_str][1]+xstep*new_grid.dx(native=True))
-                        
-                if y_too_small:
-                    expansions.append('y')
-                    coord_dict[y_str] = (coord_dict[y_str][0]-ystep*new_grid.dy(native=True), coord_dict[y_str][1]+ystep*new_grid.dy(native=True))
-
-
-                new_grid = create_new_grid(coord_dict, crs=crs,**kwargs)
-
-            if 'y' in expansions[-2:]:
-                coord_dict[y_str] = (coord_dict[y_str][0]+ystep*new_grid.dy(native=True), coord_dict[y_str][1]-ystep*new_grid.dy(native=True))
-            if 'x' in expansions[-2:]:
-                coord_dict[x_str] = (coord_dict[x_str][0]+xstep*new_grid.dx(native=True), coord_dict[x_str][1]-xstep*new_grid.dx(native=True))
-            new_grid = create_new_grid(coord_dict, crs=crs,**kwargs)
-
-        elif crop == 'outer':
-            coord_dict[x_str] = self.edges(x_str, crs=crs)
-            coord_dict[y_str] = self.edges(y_str, crs=crs)
-            new_grid = create_new_grid(coord_dict, crs=crs,**kwargs)
-
-        else:
+        if crop not in ['inner', 'outer']:
             raise ValueError(f"'crop' needs to be 'inner' or 'outer', not {crop}!")
+        
+
+        xedges = self.edges(x_str, crs=crs)
+        yedges = self.edges(y_str, crs=crs)
+
+            # xs, ys = self.corners(x_str+y_str, crs=crs)
+            # yedges = (np.maximum(ys[0],ys[1]), np.minimum(ys[2],ys[3]))
+            # xedges = (np.maximum(xs[0],xs[3]), np.minimum(xs[1],xs[2]))
+        
+        coord_dict[x_str] = xedges
+        coord_dict[y_str] = yedges
+
+        name = name or self.name + x_str + y_str
+        new_grid = create_new_grid(coord_dict, crs=crs, name=name, **kwargs)
+        if crop == 'inner':
+            xgrid = new_grid.xgrid(crs=self.proj.crs())
+            ygrid = new_grid.ygrid(crs=self.proj.crs())
+            xedges = self.edges(not_x_str)
+            yedges = self.edges(not_y_str)
+            
+            x_cond = (xgrid >= xedges[0]) & (xgrid <= xedges[1])
+
+            y_cond = (ygrid >= yedges[0]) & (ygrid <= yedges[1])
+  
+            mask = x_cond & y_cond
+            rect = largest_true_rectangle(mask)
+            top, bottom, left, right = rect
+            new_grid = new_grid.isel(**{x_str: slice(left, right+1), y_str: slice(top, bottom+1)})
 
         return new_grid
 
