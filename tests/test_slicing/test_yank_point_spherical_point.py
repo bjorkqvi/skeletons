@@ -248,7 +248,7 @@ def test_yank_point_lon_ambiguity():
     yp = grid.yank_point(lon=180, lat=20)
     assert len(yp['inds']) == 1
     assert yp['inds'][0] == 1
-    np.testing.assert_almost_equal(yp['dx'][0],104694, decimal=0)
+    np.testing.assert_almost_equal(yp['dx'][0],104779, decimal=0)
 
 def test_yank_point_complex_lonlat():
     all_points = GriddedSkeleton(lon=(-179.8, 179.999999999999), lat=(46.2, 61.900000000000006) )

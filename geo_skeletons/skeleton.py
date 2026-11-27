@@ -3029,6 +3029,7 @@ class Skeleton:
         fast: bool = True,
         npoints: int = 1,
         gridded_shape: Optional[tuple[int]] = None,
+        ravel: bool = True,
     ) -> dict[str, np.ndarray]:
         """Finds the nearest points to specified coordinates and returns their indices.
 
@@ -3121,36 +3122,35 @@ class Skeleton:
         else:
             inds, dx = self._yank_using_xy(x, y, fast, npoints)
 
+        if ravel:
+            inds = inds.ravel()
+            dx = dx.ravel()
+
         if unique:
             inds, ii = np.unique(inds, return_index=True)
             dx = np.array(dx)
             dx=dx[ii]
 
         if self.is_gridded():
-            inds_x = []
-            inds_y = []
-            for ind in inds:
-                indy, indx = np.unravel_index(ind, self.size('spatial'))
-                inds_x.append(indx)
-                inds_y.append(indy)
+            inds_y, inds_x = np.unravel_index(inds, self.size('spatial'))
             return {
-                "inds_x": np.array(inds_x),
-                "inds_y": np.array(inds_y),
-                "dx": np.array(dx),
+                "inds_x": inds_x,
+                "inds_y": inds_y,
+                "dx": dx,
             }
         else:
             if gridded_shape is None:
-                return {"inds": np.array(inds), "dx": np.array(dx)}
+                return {"inds": inds, "dx": dx}
             if self.nx() != np.prod(gridded_shape):
                 raise ValueError(
                     f"Number of elements in 'gridded_shape' ({gridded_shape}) does not match elements in skeleton ({self.nx()}!"
                 )
-            yi, xi = np.unravel_index(np.array(inds), gridded_shape)
+            yi, xi = np.unravel_index(inds, gridded_shape)
             return {
-                "inds": np.array(inds),
-                "dx": np.array(dx),
-                "inds_x": np.atleast_1d(xi),
-                "inds_y": np.atleast_1d(yi),
+                "inds": inds,
+                "dx": dx,
+                "inds_x": xi,
+                "inds_y": yi,
             }
 
     def _yank_using_xy(
@@ -3175,28 +3175,31 @@ class Skeleton:
         self, lon: np.ndarray, lat: np.ndarray, fast: bool, npoints: int
     ) -> tuple[np.ndarray, np.ndarray]:
         """Finds the indeces of nearest points and distances if lon,lat coordinates are provided"""
-        inds = [None] * len(lon)
-        dx = [None] * len(lon)
-        
-        for n, (lo, la) in enumerate(zip(lon, lat)):
-            lo, la = np.array([lo]), np.array([la])
-            if self.core.is_cartesian():
-                crs_to_use = self.proj.crs()
-            else:
-                crs_to_use = self.proj._optimal_utm(lon=lo, lat=la)
-            
-            if crs_to_use is not None:
-                x, y = self.proj._xy(lon=lo, lat=la, crs=crs_to_use)
-            else:
-                x, y = None, None
+        if self.proj.is_engineering():
+            raise ProjectionError(f"Can't find points with lon-lat when Skeleton is defined with an engineering CRS!")
 
-            ii, dxx = self._yank_inds(x, y, lo, la, crs_to_use, fast, npoints)
-            inds[n] = ii
-            dx[n] = dxx
 
-        return list(itertools.chain.from_iterable(inds)), list(
-            itertools.chain.from_iterable(dx)
-        )
+        inds = np.full((len(lon), npoints), -1).astype(int)
+        dx = np.full((len(lon), npoints), np.nan)
+
+
+
+        if self.core.is_cartesian():
+            crs_to_use = [self.proj.crs()]
+        else:
+            crs_to_use = [None] * len(lon)
+            for n, (lo, la) in enumerate(zip(lon, lat)):
+                lo, la = np.array([lo]), np.array([la])
+                crs_to_use[n] = self.proj._optimal_utm(lon=lo, lat=la)
+
+        crs_values = set(crs_to_use)
+        # Group same UTM zones to make fewer calls
+        for crs in crs_values:
+            mask_i = [cv == crs for cv in crs_to_use]
+            x, y = self.proj._xy(lon=lon[mask_i], lat=lat[mask_i], crs=crs)
+            inds[mask_i,:], dx[mask_i,:] = self._yank_inds(x, y, lon[mask_i], lat[mask_i], crs, fast, npoints)
+
+        return inds, dx
 
     def _yank_inds(
         self,
@@ -3209,17 +3212,8 @@ class Skeleton:
         npoints: int,
     ) -> tuple[np.ndarray, np.ndarray]:
         """Applies a cartesian or spherical search on given coordinates, finding nearest points and returning indeces and distances."""
-        inds = []
-        dx = []
         xlist, ylist = self.xy(crs=crs_to_use)
         lonlist, latlist = self.lonlat()
-
-        if (
-            x is None
-        ):  # x is None e.g. when all lat are over 84 deg or no UTM zone is set
-            fast = False
-        elif lat is None:  # lat is None e.g. when no UTM zone is set
-            fast = True
 
         if np.any(
             np.isnan(ylist)
@@ -3236,24 +3230,49 @@ class Skeleton:
         else:
             out_of_range_lats = np.full(number_of_points, False)
 
-        for n in range(number_of_points):
-            dxx, ii = None, None
+        dxx = np.full((number_of_points, npoints), np.nan)
+        ii = np.full((number_of_points, npoints), np.nan)
 
-            if out_of_range_lats[n] or not fast:  # Over 84 lat so using slow method
-                dxx, ii = distance_funcs.min_distance(
+        if not fast:
+            bad_inds = np.array(range(number_of_points))
+            good_inds = np.array([])
+        else:
+            bad_inds = np.where(out_of_range_lats)[0]
+            good_inds = np.where(np.logical_not(out_of_range_lats))[0]
+
+        if len(good_inds):
+            dxx[good_inds], ii[good_inds] = distance_funcs.min_cartesian_distance(
+                    x[good_inds], y[good_inds], xlist, ylist, npoints
+                )
+        if len(bad_inds):
+            for n in bad_inds:
+                dxx[n], ii[n] = distance_funcs.min_distance(
                     lon[n], lat[n], lonlist, latlist, npoints
                 )
-            else:
-                dxx, ii = distance_funcs.min_cartesian_distance(
-                    x[n], y[n], xlist, ylist, npoints
-                )
 
-            if dxx is not None:
-                inds.append(ii)
-                dx.append(dxx)
-        return list(itertools.chain.from_iterable(inds)), list(
-            itertools.chain.from_iterable(dx)
-        )
+
+        return ii.astype(int), dxx
+
+
+        # breakpoint()
+        # for n in range(number_of_points):
+        #     dxx, ii = None, None
+
+        #     if out_of_range_lats[n] or not fast:  # Over 84 lat so using slow method
+        #         dxx, ii = distance_funcs.min_distance(
+        #             lon[n], lat[n], lonlist, latlist, npoints
+        #         )
+        #     else:
+        #         dxx, ii = distance_funcs.min_cartesian_distance(
+        #             x[n], y[n], xlist, ylist, npoints
+        #         )
+
+        #     if dxx is not None:
+        #         inds.append(ii)
+        #         dx.append(dxx)
+        # return list(itertools.chain.from_iterable(inds)), list(
+        #     itertools.chain.from_iterable(dx)
+        # )
 
     @property
     def name(self) -> str:

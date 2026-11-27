@@ -52,6 +52,8 @@ def min_cartesian_distance(
     y = np.atleast_1d(y)
     
     distances, inds = tree.query(np.column_stack([x, y]), k=npoints)
+    distances = distances.reshape((len(x), npoints))
+    inds = inds.reshape((len(x), npoints))
     return distances, inds
 
 
