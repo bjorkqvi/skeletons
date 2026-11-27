@@ -882,7 +882,7 @@ class QuickLookManager:
                 nr_of_points = 500
             else:
                 nr_of_points = sparse
-            if len(arrow_data.shape) == 1:
+            if len(arrow_data) == 1:
                 step = np.floor(len(arrow_data)/nr_of_points).astype(int)
                 step = np.maximum(step, 1)
                 if len(arrow_data)==2:
