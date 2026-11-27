@@ -137,6 +137,11 @@ class ProjManager:
             __, __, zone_number, zone_letter = utm_module.from_latlon(
                 np.median(lat), np.median(lon)
             )
+        
+        # Bug in utm package for lon = 180 exactly
+        if zone_number == 61:
+            zone_number = 60
+            
         return (zone_number, zone_letter)
 
     def optimal_utm(self) -> tuple[int, str]:
