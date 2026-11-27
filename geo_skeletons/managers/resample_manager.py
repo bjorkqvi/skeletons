@@ -9,6 +9,7 @@ import pandas as pd
 import numpy as np
 from scipy.stats import circmean
 from typing import Union, Optional
+from .resample.xr_regridders import xr_regridders
 from .resample.scipy_regridders import scipy_regridders
 from .resample.ravel import ravel_regridders
 import xarray as xr
@@ -219,7 +220,7 @@ def init_new_class_to_grid(new_class, new_grid, data):
     new_data.meta.set(data.meta.get())
     return new_data
 
-REGRID_ENGINES = {'scipy': scipy_regridders, 'ravel': ravel_regridders}
+REGRID_ENGINES = {'scipy': scipy_regridders, 'ravel': ravel_regridders, 'xr': xr_regridders}
 
 class ResampleManager:
     def __init__(self, skeleton):

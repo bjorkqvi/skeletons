@@ -5,15 +5,9 @@ from geo_skeletons.errors import GridError, SkeletonError
 from copy import copy
 from geo_skeletons.dask_computations import undask_me
 from ... import logger 
-def data_doesnt_cover_request(x,y, xq,yq):
-    return min(xq) < min(x) or max(xq) > max(x) or min(yq) < min(y) or max(yq) > max(y)
 
-def data_close_to_wrapping_180(lon, dlon):
-    if 180-lon[-1] > 5*dlon:
-        return False
-    if lon[0]-(-180) > 5*dlon:
-        return False
-    return True
+from .regrid_utils import data_close_to_wrapping_180, data_doesnt_cover_request
+
 
 def scipy_regrid_gridded_data(data, new_grid, new_data, verbose, method: str='nearest', drop_nan: bool=False, mask_nan: float=None,**kwargs):
     """Regrids gridded data using RegularGridInterpolator, which is faster than griddata"""
@@ -65,7 +59,6 @@ def scipy_regrid_gridded_data(data, new_grid, new_data, verbose, method: str='ne
             query_points_time = np.column_stack((t_repeated, yq_tiled, xq_tiled))
         
             
-    # Check that we are not out of bounds, since RegularGridInterpolator can't handle that
     # We also can't drop nan values and still keep data gridded
 
     x_expanded = False
@@ -81,7 +74,7 @@ def scipy_regrid_gridded_data(data, new_grid, new_data, verbose, method: str='ne
         x, y = data.lon(native=True), data.lat(native=True)
         if logger.is_verbose(verbose):
             logger.log.info(f"Data ({data.core.x_str}={data.edges(data.core.x_str)}, {data.core.y_str}={data.edges(data.core.y_str)}) doesnt cover new grid ({data.core.x_str}=({min(xq):.4f}, {max(xq):.4f}, {data.core.y_str}=({min(yq):.4f}, {max(yq):.4f})). Fill_value will be np.nan!")
-            bounds_error = False
+        bounds_error = False
         #new_data = scipy_regrid_point_data(data, new_grid, new_data, verbose, method=method, drop_nan=drop_nan, mask_nan=mask_nan,**kwargs)
         #return new_data
 
