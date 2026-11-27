@@ -43,9 +43,19 @@ def min_distance(
     return np.array(dx)[inds], inds
 
 
-
-
 def min_cartesian_distance(
+    x: float, y: float, x_vec: np.ndarray, y_vec: np.ndarray, npoints: int = 1
+) -> tuple[np.ndarray[float], np.ndarray[int]]:
+
+    tree = cKDTree(np.column_stack([x_vec, y_vec]))
+    x = np.atleast_1d(x)
+    y = np.atleast_1d(y)
+    
+    distances, inds = tree.query(np.column_stack([x, y]), k=npoints)
+    return distances, inds
+
+
+def min_cartesian_distance_old(
     x: float, y: float, x_vec: np.ndarray, y_vec: np.ndarray, npoints: int = 1
 ) -> tuple[np.ndarray[float], np.ndarray[int]]:
     """ "Calculates minimum distance [m] between a given point and list of points given
