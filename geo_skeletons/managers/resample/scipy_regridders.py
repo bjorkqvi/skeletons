@@ -80,8 +80,7 @@ def scipy_regrid_gridded_data(data, new_grid, new_data, verbose, method: str='ne
 
     if logger.is_verbose(verbose):
         if mask_nan is not None:
-            if logger.is_verbose(verbose):
-                logger.log.info(f"Replacing nan values with {mask_nan}")
+            logger.log.info(f"Replacing nan values with {mask_nan}")
 
 
     for var_name in data.core.data_vars('all'):
