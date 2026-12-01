@@ -109,9 +109,7 @@ def test_components_wrt_error_checks_lonlat_grid(wind_cls):
         lonlat.set(gp.wind.EastWind, 1, wrt=(33,'W'))  # EastWind can't be given in any other reference than lonlat
 def test_components_wrt_error_checks_utm_grid(wind_cls):
     utm = wind_cls(x=571666, y=5539109, crs=(32, 'U'))
-    
-
-    
+        
     utm.set(gp.wind.XWind, 1, wrt='crs') 
     np.testing.assert_almost_equal(utm.u(), 1)
 

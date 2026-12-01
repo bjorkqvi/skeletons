@@ -424,6 +424,7 @@ class PointSkeleton(Skeleton):
         native: bool = False,
         strict: bool = False,
         crs: Optional[CRSValue] = None,
+        verbose: Optional[bool] = None,
         **kwargs,
     ) -> tuple[np.ndarray, np.ndarray]:           
         """Returns a tuple of projected x- and y-coordinates for all points.
@@ -446,6 +447,8 @@ class PointSkeleton(Skeleton):
             raise MissingDatasetError
 
         if not self.core.is_projected() and native:
+            if logger.is_verbose(verbose):
+                logger.log.info("Requested native coordinates. Returning lon-lat.")
             lon, lat = self.lonlat(**kwargs)
             return lon, lat
 
@@ -457,15 +460,23 @@ class PointSkeleton(Skeleton):
         if self.core.is_projected() or (not self.core.is_projected() and native):
             use_native_projection = (crs is None) or (self.proj.crs() == crs) or self.proj.is_engineering() or self.proj.crs() == self.proj.to_crs(crs)
             if use_native_projection:
+                if logger.is_verbose(verbose):
+                    if hasattr(self,'proj'):
+                        logger.log.info(f"Returning x-y coorindates in native projection {self.proj.crs()}")
+                    else:
+                        logger.log.info(f"Returning x-y coorindates in native projection")
                 x = self._ds_manager.get("x", **kwargs).data.copy()
                 y = self._ds_manager.get("y", **kwargs).data.copy()
                 return x, y
 
+        if logger.is_verbose(verbose):
+            logger.log.info("Non-native projection requested. Reprojecting...")
         lon, lat = self.lonlat(**kwargs)
         x, y = self.proj._xy(
             lon=lon,
             lat=lat,
             crs=crs,
+            verbose=verbose
         )
     
 
@@ -476,6 +487,7 @@ class PointSkeleton(Skeleton):
         native: bool = False,
         strict: bool = False,
         crs: Optional[CRSValue] = None,
+        verbose: Optional[bool] = None,
         **kwargs,
         ) -> tuple[np.ndarray, np.ndarray]:
         """Returns a tuple of longitude and latitude for all points.
@@ -500,6 +512,8 @@ class PointSkeleton(Skeleton):
             raise MissingDatasetError
 
         if self.core.is_projected() and native:
+            if logger.is_verbose(verbose):
+                logger.log.info("Requested native coordinates. Returning x-y.")
             x, y = self.xy(crs=crs, **kwargs)
             return x, y
 
@@ -509,12 +523,18 @@ class PointSkeleton(Skeleton):
         if not self.core.is_projected():
             if crs is not None:
                 warnings.warn(f"Ignoring CRS={crs}, since requesting lat from a lon-lat skeleton...")
+            if logger.is_verbose(verbose):
+                logger.log.info(f"Returning native lon-lat coorindates")
             return self._ds_manager.get("lon", **kwargs).data.copy(), self._ds_manager.get("lat", **kwargs).data.copy()
+
+        if logger.is_verbose(verbose):
+            logger.log.info("Reprojecting...")
 
         lon, lat= self.proj._lonlat(
             x=self.x(**kwargs),
             y=self.y(**kwargs),
             crs=crs,
+            verbose=verbose
         )
         return lon, lat
 

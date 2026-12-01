@@ -1534,7 +1534,10 @@ class Skeleton:
                 vars_to_set.append(name)
                 data_to_set[name] = {key: data.get(key), key.my_twin(): twin_data}
                 unset_data_vars.remove(name)
-        
+
+        if not vars_to_set:
+            raise UnknownVariableError(f"Cannot find any parameters in the Skeleton matching the data: {data}!")
+
         for var in vars_to_set:
             self.set_from(var, data_to_set.get(var), wrt=wrt, verbose=verbose)
 
@@ -2261,7 +2264,8 @@ class Skeleton:
                 logger.log.info(f"'{name_str}' ({self.core.meta_parameter(name_str)}) >> {name} (wrt={wrt})")
             val = self.get(name_str, wrt=wrt, verbose=verbose)
             return val
-        
+
+        raise UnknownVariableError(f"Cannot find any data matching {name} in the Skeleton!")
 
     def get(
         self,
@@ -2641,7 +2645,7 @@ class Skeleton:
         projection_to_do = _determine_projection_to_do(name, self.core, wrt, self.proj.is_engineering()) # List of rotations/unrotation to perform
 
         if not projection_to_do:
-            if dir_type is not None:
+            if dir_type is not None and set_dir_type != dir_type:
                 if logger.is_verbose(verbose):
                     logger.log.info(f"Converting '{set_dir_type}' -> '{dir_type}'...")
             return dir_conversions.convert(data, in_type=set_dir_type, out_type=dir_type)
@@ -2652,6 +2656,7 @@ class Skeleton:
             data = dir_conversions.convert(data, in_type=set_dir_type, out_type='math')
             x_data = dask_computations.cos(data)
             y_data = dask_computations.sin(data)
+
             x_data, y_data = self._apply_projection_to_do(name, x_data, y_data, projection_to_do, verbose, proj_type='get')
             data = dir_conversions.compute_math_direction(x_data, y_data)
             if logger.is_verbose(verbose):
@@ -3886,8 +3891,13 @@ def _determine_projection_to_do(name: str, core: CoordinateManager, wrt: Union[s
         target_crs = 'lonlat'
     
     # If the specified CRS is the same as the cf-convention in skeleton -> do nothing
-    if wrt == target_crs or wrt == core.proj.crs():
+    if target_crs == 'lonlat' and wrt == 'lonlat':
         return []
+    if target_crs == 'crs' and (wrt == 'crs' or wrt == core.proj.crs()):
+        return []
+
+    #if wrt == target_crs: # or :
+    #    return []
 
 
     # Otherwise rotate or unrotate    

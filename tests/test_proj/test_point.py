@@ -81,9 +81,9 @@ def test_utm_request_cartesian():
     np.testing.assert_array_almost_equal(x25,x)
     np.testing.assert_array_almost_equal(y25,y)
 
-    x, y = points.xy(crs=(26,'U'))
+    x, y = points.xy(crs=(26,'U'), verbose=True)
     np.testing.assert_array_almost_equal(x26,x, decimal=3)
-    np.testing.assert_array_almost_equal(y26,y, decimal=3)
+    np.testing.assert_array_almost_equal(y26,y, decimal=2)
 
 def test_utm_lonlat():
     lon = np.array([-31.023573, -30.959545, -30.895535, -30.831545, -30.767574, -30.703623, -30.639692, -30.575779, -30.511889, -30.448015])

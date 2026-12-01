@@ -13,8 +13,9 @@ def test_get_wrong_type():
 def test_get_wrong_gp():
     points = PointSkeleton.add_datavar('hs')(x=(10,29), y=(30,40))
     points.set('hs', [5,6])
+
     with pytest.raises(UnknownVariableError):
-        points.get(gp.wave.Tp, [5,6])
+        points.get(gp.wave.Tp)
 
 def test_get_wrong_dir_type():
     points = PointSkeleton.add_datavar(gp.wave.Dirm)(x=(10,29), y=(30,40))

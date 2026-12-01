@@ -3,7 +3,7 @@ from geo_skeletons.decorators import add_datavar, add_magnitude
 import geo_parameters as gp
 import numpy as np
 import pytest
-from geo_skeletons.errors import UnknownVariableError
+from geo_skeletons.errors import UnknownVariableError, DirTypeError
 
 
 def test_set_with_metaparameter():
@@ -25,16 +25,13 @@ def test_set_with_metaparameter():
     np.testing.assert_array_almost_equal(points.get(gp.wind.XGust), 10)
 
     with pytest.raises(UnknownVariableError):
-        points.set(gp.wind.XWind, 10)
+        points.set(gp.wind.XWind, 10, verbose=True)
     with pytest.raises(UnknownVariableError):
         points.get(gp.wind.XWind)
-
-    points.set(gp.wind.XWind("u"), 10)
-    np.testing.assert_array_almost_equal(points.u(), 10)
-    np.testing.assert_array_almost_equal(points.get(gp.wind.XWind("u")), 10)
-    points.set(gp.wind.Wind("ff"), 10)
-    np.testing.assert_array_almost_equal(points.ff(), 10)
-    np.testing.assert_array_almost_equal(points.get(gp.wind.Wind("ff")), 10)
+    with pytest.raises(UnknownVariableError):
+        points.set(gp.wind.XWind("u"), 10)
+    with pytest.raises(UnknownVariableError):
+        points.set(gp.wind.Wind("ff"), 10)
 
 def test_set_directional_metaparameter():
     @add_datavar(gp.wind.WindDir)
@@ -63,11 +60,14 @@ def test_set_directional_metaparameter_dir_type_warning():
 
     points.set(gp.wind.WindDir, 0, dir_type='from')
     np.testing.assert_array_almost_equal(points.get(gp.wind.WindDir), 0)
-    points.set(gp.wind.WindDir, 180, dir_type='to')
-    np.testing.assert_array_almost_equal(points.get(gp.wind.WindDir), 0)
+    with pytest.raises(DirTypeError):
+        points.set(gp.wind.WindDir, 180, dir_type='to')
+    
 
     # Allow setting with opposite direction
-    points.set(gp.wind.WindDirTo, 0, dir_type='from')
-    np.testing.assert_array_almost_equal(points.get(gp.wind.WindDir), 0)
+    with pytest.raises(DirTypeError):
+        points.set(gp.wind.WindDirTo, 0, dir_type='from')
+    
+    
     points.set(gp.wind.WindDirTo, 180, dir_type='to')
     np.testing.assert_array_almost_equal(points.get(gp.wind.WindDir), 0)

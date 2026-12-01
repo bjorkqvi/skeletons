@@ -2,6 +2,7 @@ from geo_skeletons.managers.coordinate_manager import CoordinateManager
 import xarray as xr
 import numpy as np
 from geo_parameters.metaparameter import MetaParameter
+from geo_skeletons.errors import UnknownVariableError
 import geo_parameters as gp
 from typing import Union, Optional
 from geo_skeletons.errors import GridError
@@ -769,10 +770,28 @@ def _remap_core_aliases_keys_to_strings(
 #         return name
 
     
+def _clean_names(names: list[str], key: MetaParameter):
+    """Try to get a name match if we have several variables defined over a the same MetaParameter
+    E.g. gp.wave.Hs('buoy') and gp.wave.Hs('model') both match gp.wave.Hs, but if gp.wave.Hs('buoy') is given, be can match it."""
+    if not names:
+        return None
+    if len[names] > 2:
+        if gp.is_class(key):
+            raise UnknownVariableError(f"Class {key} match variables: {name}. Cannot make an unambiguous match.")
+        
+        clean_names = [name for name in name]
+    
+    if len(names) == 1:
+        return name[0]
+
 
 def find_parameter_straight_up(core, key: MetaParameter, allowed_vars: list[str]) -> str:
     """Finds a geo-parameter in the core, unless it has been set befor"""
     name = core.find(key)
+    
+    if len(name) > 1:
+        raise UnknownVariableError(f"MetaParameter {key} match variables: {name}. Cannot make an unambiguous match.")
+
     name = name[0] if name else None
     
     if name in allowed_vars:
@@ -784,6 +803,8 @@ def find_opposite_direction(core, key: MetaParameter, allowed_vars: list[str]) -
         return None
     
     name = core.find(key.opposite_direction())
+    if len(name) > 1:
+        raise UnknownVariableError(f"MetaParameter {key} match variables: {name}. Cannot make an unambiguous match.")
     name = name[0] if name else None
 
     if name in allowed_vars:
@@ -800,6 +821,8 @@ def find_period_inverse(core, key: MetaParameter, allowed_vars: list[str]) -> st
 
     for var in vars:
         name = core.find(key.my_family().get(var))
+        if len(name) > 1:
+            raise UnknownVariableError(f"MetaParameter {key} match variables: {name}. Cannot make an unambiguous match.")
         name = name[0] if name else None
         if name in allowed_vars:
             return name
@@ -809,6 +832,8 @@ def find_rotated_component(core, key: MetaParameter, allowed_vars: list[str]) ->
     if key.my_twin() is None:
         return None
     name = core.find(key.rot())
+    if len(name) > 1:
+        raise UnknownVariableError(f"MetaParameter {key} match variables: {name}. Cannot make an unambiguous match.")
     name = name[0] if name else None
     if name in allowed_vars:
         return name

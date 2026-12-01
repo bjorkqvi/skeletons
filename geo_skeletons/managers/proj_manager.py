@@ -391,23 +391,30 @@ class ProjManager:
         """
         return self._crs
 
-    def _lonlat(self, x: np.ndarray, y: np.ndarray, crs: Optional[Union[int, str]]=None) -> np.ndarray:
+    def _lonlat(self, x: np.ndarray, y: np.ndarray, crs: Optional[Union[int, str]]=None, verbose: Optional[bool] = None) -> np.ndarray:
         """Calculates lon coordinates based on given projected x,y-coordinates and the set (or given) CRS projection"""
         crs = self.to_crs(crs) or self.crs()
         if self.is_engineering():
+            if logger.is_verbose(verbose):
+                logger.log.info("Can't transform to lon-lat without a projection!")
             return None, None
+        if logger.is_verbose(verbose):
+            logger.log.info(f"Projecting {crs} to 'lonlat'...")
         lon, lat =  _lonlat(x=x, y=y, crs=crs)
         return lon, lat
     
 
 
 
-    def _xy(self, lon: np.ndarray, lat: np.ndarray, crs: Optional[Union[int, str]]=None, chunks=None) -> np.ndarray:
+    def _xy(self, lon: np.ndarray, lat: np.ndarray, crs: Optional[Union[int, str]]=None, chunks=None, verbose: Optional[bool] = None,) -> np.ndarray:
         """Calculates projected x coordinates based on given lon,lat-coordinates and the set (or given) CRS projection"""
         crs = self.to_crs(crs) or self.utm()
         if self.is_engineering():
-            logger.log.info("Can't transform lon-lat without a projection!")
+            if logger.is_verbose(verbose):
+                logger.log.info("Can't transform lon-lat without a projection!")
             return None, None
+        if logger.is_verbose(verbose):
+            logger.log.info(f"Projecting 'lonlat' to {crs}...")
         x, y =  _xy(lon=lon, lat=lat, crs=crs, chunks=chunks)
         return x, y
         
