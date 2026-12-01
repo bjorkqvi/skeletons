@@ -129,8 +129,13 @@ def scipy_regrid_gridded_data(data, new_grid, new_data, verbose, method: str='ne
                     source_values[mask] = mask_nan
                 interpolator = RegularGridInterpolator(target_points, undask_me(source_values), method=method, bounds_error=bounds_error, fill_value=fill_value)
                 interpolated_values = interpolator(qp)
-                
-                new_data.set(var_name, interpolated_values, fit_to_data=True)
+                # Make sure to get the reprojection rights for components
+                meta = data.core.meta_parameter(var_name)
+                if meta.i_am() in ['x', 'y']:
+                    wrt = data.proj.crs()
+                else:
+                    wrt = None
+                new_data.set(var_name, interpolated_values, fit_to_data=True, wrt=wrt)
     return new_data
 
 
@@ -190,7 +195,12 @@ def scipy_regrid_point_data(data, new_grid, new_data, verbose, method: str ='nea
                     
                     
                     new_array = griddata(points, source_values, (target_lon, target_lat), method=method)
-                    new_data.set(var_name, new_array)
+                    meta = data.core.meta_parameter(var_name)
+                    if meta.i_am() in ['x', 'y']:
+                        wrt = data.proj.crs()
+                    else:
+                        wrt = None
+                    new_data.set(var_name, new_array, wrt=wrt)
                 elif set(spatial_coords + ['time']) == set(squeezed_var_coords) and 'time' in new_data.core.coords():
                     if logger.is_verbose(verbose):
                         logger.log.info(f"'{var_name}' {var_coords}: Regridding over time.")
@@ -221,7 +231,13 @@ def scipy_regrid_point_data(data, new_grid, new_data, verbose, method: str ='nea
                         # Interpolate to the target grid
                         new_array[t, ...] = griddata(points, source_values, (target_lon, target_lat), method=method)
                         ct += 1
-                    new_data.set(var_name, new_array)
+                    # Make sure to get the reprojection rights for components
+                    meta = data.core.meta_parameter(var_name)
+                    if meta.i_am() in ['x', 'y']:
+                        wrt = data.proj.crs()
+                    else:
+                        wrt = None
+                    new_data.set(var_name, new_array, wrt=wrt)
                     if logger.is_verbose(verbose):
                         logger.log.info('')
                 else:

@@ -47,7 +47,12 @@ def xr_regrid_gridded_to_gridded(data, new_grid, new_data, verbose, method: str=
             da_i = da.interp(**query, method=method)
             if mask_nan is not None:
                 da_i = da_i.fillna(mask_nan)
-            new_data.set(var_name, da_i.data)
+            meta = data.core.meta_parameter(var_name)
+            if meta.i_am() in ['x', 'y']:
+                wrt = data.proj.crs()
+            else:
+                wrt = None
+            new_data.set(var_name, da_i.data, wrt=wrt)
 
     return new_data
 
@@ -96,7 +101,12 @@ def xr_regrid_gridded_to_point(data, new_grid, new_data, verbose, method: str='n
             da_i = da.interp(**query, method=method)
             if mask_nan is not None:
                 da_i = da_i.fillna(mask_nan)
-            new_data.set(var_name, da_i.data)
+            meta = data.core.meta_parameter(var_name)
+            if meta.i_am() in ['x', 'y']:
+                wrt = data.proj.crs()
+            else:
+                wrt = None
+            new_data.set(var_name, da_i.data, wrt=wrt)
 
     return new_data
 
@@ -151,7 +161,12 @@ def xr_regrid_point_to_point(data, new_grid, new_data, verbose, method: str='nea
         raw_data = data.get(var)
         if raw_data is not None:
             raw_data = ds_i[var]
-            new_data.set(var, raw_data)
+            meta = data.core.meta_parameter(var)
+            if meta.i_am() in ['x', 'y']:
+                wrt = data.proj.crs()
+            else:
+                wrt = None
+            new_data.set(var, raw_data, wrt=wrt)
 
     return new_data
 
@@ -205,7 +220,12 @@ def xr_regrid_point_to_gridded(data, new_grid, new_data, verbose, method: str='n
         raw_data = data.get(var)
         if raw_data is not None:
             raw_data = ds_i[var]
-            new_data.set(var, raw_data.data, fit_to_data=True)
+            meta = data.core.meta_parameter(var)
+            if meta.i_am() in ['x', 'y']:
+                wrt = data.proj.crs()
+            else:
+                wrt = None
+            new_data.set(var, raw_data.data, fit_to_data=True, wrt=wrt)
 
     return new_data
 
