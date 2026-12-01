@@ -43,6 +43,7 @@ def add_magnitude(
             dask: Optional[bool] = None,
             dir_type: Optional[str] = None,
             wrt:  Union[str, CRSValue, None] = None,
+            verbose: Optional[bool] = None,
             **kwargs,
         ) -> Union[np.ndarray, da.array, xr.DataArray]:
             """Returns the magnitude.
@@ -60,6 +61,7 @@ def add_magnitude(
                 squeeze=squeeze,
                 dask=dask,
                 wrt=wrt,
+                verbose=verbose,
                 **kwargs,
             )
 
@@ -73,6 +75,7 @@ def add_magnitude(
             squeeze: bool = True,
             dask: Optional[bool] = None,
             wrt:  Union[str, CRSValue, None] = None,
+            verbose: Optional[bool] = None,
             **kwargs,
         ) -> Union[np.ndarray, da.array, xr.DataArray]:
             """Returns the magnitude.
@@ -89,6 +92,7 @@ def add_magnitude(
                 squeeze=squeeze,
                 dask=dask,
                 wrt=wrt,
+                verbose=verbose,
                 **kwargs,
             )
 

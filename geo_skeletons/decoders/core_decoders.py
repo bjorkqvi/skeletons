@@ -755,3 +755,60 @@ def _remap_core_aliases_keys_to_strings(
                 if ds_var in ds.data_vars:  # Only add it if it actually exists
                     aliases_str[name] = ds_var
     return aliases_str
+
+
+# def find_closeset_relative_in_core(meta: MetaParameter, core, allowed_vars: list[str]=None):
+#     """Finds the closest relative of a MetaParameter in the core
+    
+#     1) If as is, then return that, e.g. gp.wind.WindDir -> gp.wind.WindDir
+#     2) If opposite_direction available, return that, e.g. gp.wind.WindDir -> gp.wind.WindDirTo
+#     3) If period inverse available, return that e.g. gp.wave.Tp -> gp.wave.Fp
+#     4) If projected verson of component is available, return that, e.g. gp.wind.XWind -> gp.wind.EastWind"""
+#     name = find_parameter_straight_up(core, meta, allowed_vars)
+#     if name is not None:
+#         return name
+
+    
+
+def find_parameter_straight_up(core, key: MetaParameter, allowed_vars: list[str]) -> str:
+    """Finds a geo-parameter in the core, unless it has been set befor"""
+    name = core.find(key)
+    name = name[0] if name else None
+    
+    if name in allowed_vars:
+        return name
+
+def find_opposite_direction(core, key: MetaParameter, allowed_vars: list[str]) -> str:
+    """Finds a directional parameter in the core, or possibly its version with an opposite direction (e.g. WindDirTo insteal of WindDir)"""
+    if key.dir_type() is None:
+        return None
+    
+    name = core.find(key.opposite_direction())
+    name = name[0] if name else None
+
+    if name in allowed_vars:
+        return name
+    
+
+def find_period_inverse(core, key: MetaParameter, allowed_vars: list[str]) -> str:
+    """Finds period inverse of parameter in core, e.g. find Tp when Fp is given"""
+    if key.i_am() not in ['period', 'frequency', 'angular_frequency']:
+        return None
+
+    vars = ['period', 'frequency', 'angular_frequency']
+    vars.remove(key.i_am())
+
+    for var in vars:
+        name = core.find(key.my_family().get(var))
+        name = name[0] if name else None
+        if name in allowed_vars:
+            return name
+
+def find_rotated_component(core, key: MetaParameter, allowed_vars: list[str]) -> str:
+    """Finds the rotated version of the parameter, e.g. EastWind instead of XWind.""" 
+    if key.my_twin() is None:
+        return None
+    name = core.find(key.rot())
+    name = name[0] if name else None
+    if name in allowed_vars:
+        return name

@@ -34,7 +34,7 @@ def add_mask(
     """
 
     def mask_decorator(c):
-        def get_mask(self, strict: bool = False, empty: bool = False, **kwargs) -> np.ndarray:
+        def get_mask(self, strict: bool = False, empty: bool = False,  verbose: Optional[bool] = None,**kwargs) -> np.ndarray:
             """Returns bool array of the mask.
 
             Set empty=True to get an empty mask (even if it doesn't exist)
@@ -43,12 +43,12 @@ def add_mask(
             """
 
             mask = self.get(
-                f"{name_str}_mask", strict=strict,empty=empty, **kwargs
+                f"{name_str}_mask", strict=strict,empty=empty, verbose=verbose, **kwargs
             )
 
             return mask
 
-        def get_not_mask(self, strict: bool = False, empty: bool = False, **kwargs):
+        def get_not_mask(self, strict: bool = False, empty: bool = False, verbose: Optional[bool] = None, **kwargs):
             """Returns bool array of the opposite mask.
 
             Set empty=True to get an empty mask (even if it doesn't exist)
@@ -56,7 +56,7 @@ def add_mask(
             **kwargs can be used for slicing data.
             """
             mask = self.get(
-                f"{opposite_name_str}_mask", strict=strict, empty=empty, **kwargs
+                f"{opposite_name_str}_mask", strict=strict, empty=empty, verbose=verbose,  **kwargs
             )
             return mask
 
@@ -66,9 +66,10 @@ def add_mask(
             native: bool = False,
             strict: bool = False,
             crs: Optional[Union[int, str, dict]] = None,
+            verbose: Optional[bool] = None,
             **kwargs,
         ):
-            mask = get_mask(self, strict=strict, **kwargs)
+            mask = get_mask(self, strict=strict, verbose=verbose,  **kwargs)
             if mask is None:
                 return None, None
 
@@ -76,14 +77,14 @@ def add_mask(
             
             if coord in CARTESIAN_STRINGS:
                 x, y = self.xy(
-                     native=native, strict=strict, crs=crs, **kwargs
+                     native=native, strict=strict, crs=crs, verbose=verbose,  **kwargs
                 )
                 if x is None:
                     return None, None
                 return x[mask.ravel()], y[mask.ravel()]
             elif coord in SPHERICAL_STRINGS:
                 lon, lat = self.lonlat(
-                    native=native, strict=strict, crs=crs, **kwargs
+                    native=native, strict=strict, crs=crs, verbose=verbose,  **kwargs
                 )
                 if lon is None:
                     return None, None
@@ -96,9 +97,10 @@ def add_mask(
             native: bool = False,
             strict: bool = False,
             crs: Optional[Union[int, str, dict]] = None,
+            verbose: Optional[bool] = None,
             **kwargs,
         ):
-            mask = get_not_mask(self, strict=strict, **kwargs)
+            mask = get_not_mask(self, strict=strict, verbose=verbose,  **kwargs)
             if mask is None:
                 return None, None
 
@@ -106,13 +108,13 @@ def add_mask(
 
             if coord in CARTESIAN_STRINGS:
 
-                x, y = self.xy(native=native, strict=strict, crs=crs, **kwargs
+                x, y = self.xy(native=native, strict=strict, crs=crs, verbose=verbose,  **kwargs
                 )
                 if x is None:
                     return None, None
                 return x[mask.ravel()], y[mask.ravel()]
             elif coord in SPHERICAL_STRINGS:
-                lon, lat = self.lonlat(native=native, strict=strict, crs=crs, **kwargs
+                lon, lat = self.lonlat(native=native, strict=strict, crs=crs, verbose=verbose,  **kwargs
                 )
                 if lon is None:
                     return None, None

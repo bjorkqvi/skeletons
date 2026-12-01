@@ -32,7 +32,7 @@ def add_datavar(
             data_array: bool = False,
             squeeze: bool = True,
             dask: Optional[bool] = None,
-            verbose: bool = False,
+            verbose: bool = None,
             **kwargs,
         ) -> Union[np.ndarray, da.array, xr.DataArray]:
             """Returns the data variable.
