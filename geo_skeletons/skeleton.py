@@ -46,7 +46,7 @@ from .decorators import (
     add_coord,
 )
 from .iter import SkeletonIterator
-from geo_skeletons.errors import ProjectionError
+from geo_skeletons.errors import ProjectionError, UnknownVariableError
 from geo_skeletons import dask_computations, dir_conversions
 import itertools
 import dask.array as da
@@ -1448,6 +1448,257 @@ class Skeleton:
         self.set(name, old_data, allow_reshape=False)
         return
 
+    def set_from_data(self, data: dict[MetaParameter, Union[np.ndarray, xr.DataArray, da.Array, float, int]],
+                priority: str = 'components',
+                wrt = None,
+                verbose: Optional[bool] = None):
+        """priority: str = 'components' (default) or 'magdir'"""
+        
+        def find_parameter_straight_up(key: Metaparameter, allowed_vars: list[str]) -> str:
+            """Finds a geo-parameter in the core, unless it has been set befor"""
+            name = self.core.find(key)
+            name = name[0] if name else None
+            
+            if name in allowed_vars:
+                meta = self.core.meta_parameter(name)
+                return name
+
+        def find_opposite_direction(key: MetaParameter, allowed_vars: list[str]) -> str:
+            """Finds a directional parameter in the core, or possibly its version with an opposite direction (e.g. WindDirTo insteal of WindDir)"""
+
+            if key.dir_type() is None:
+                return None
+            
+            name = self.core.find(key.opposite_direction())
+            name = name[0] if name else None
+
+            if name in allowed_vars:
+                return name
+            
+
+        def find_period_inverse(key: MetaParameter, allowed_vars: list[str]) -> str:
+            """Finds period inverse of parameter in core, e.g. find Tp when Fp is given"""
+            if key.i_am() not in ['period', 'frequency', 'angular_frequency']:
+                return None
+
+            vars = ['period', 'frequency', 'angular_frequency']
+            vars.remove(key.i_am())
+
+            for var in vars:
+                name = self.core.find(key.my_family().get(var))
+                name = name[0] if name else None
+                if name in allowed_vars:
+                    meta = self.core.meta_parameter(name)
+                    return name
+
+        def find_rotated_component(key: MetaParameter, allowed_vars: list[str]) -> str:
+            """Finds the rotated version of the parameter, e.g. EastWind instead of XWind.""" 
+            if key.my_twin() is None:
+                return None
+            name = self.core.find(key.rot())
+            name = name[0] if name else None
+            if name in allowed_vars:
+                meta = self.core.meta_parameter(name)
+                return name
+        vars_to_set = []
+        data_to_set = {}
+
+        data = {key.cls: val for (key, val) in data.items()}
+
+        if priority == 'components':
+            unset_data_vars_list = [self.core.data_vars(), self.core.magnitudes() + self.core.directions()]
+        elif priority == 'magdir':
+            unset_data_vars_list = [self.core.magnitudes() + self.core.directions(), self.core.data_vars()]
+        
+        for unset_data_vars in unset_data_vars_list:
+            # Find normal parameters directly
+            for key in data.keys():
+                name = find_parameter_straight_up(key, allowed_vars=unset_data_vars)
+                if name is not None:
+                    meta = self.core.meta_parameter(name)
+                    if logger.is_verbose(verbose):
+                        logger.log.info(f"{key} <> '{name}' ({meta}) in core")
+                    vars_to_set.append(name)
+                    data_to_set[name] = {key: data.get(key)}
+                    unset_data_vars.remove(name)
+
+            # Find opposite direction
+            for key in data.keys():
+                name = find_opposite_direction(key, allowed_vars=unset_data_vars)
+                if name is not None:
+                    meta = self.core.meta_parameter(name)
+                    if logger.is_verbose(verbose):
+                        logger.log.info(f"{key} <> '{name}' ({meta}) in core")
+                    vars_to_set.append(name)
+                    data_to_set[name] = {key: data.get(key)}
+                    unset_data_vars.remove(name)
+                        
+            # Find period inverse
+            for key in data.keys():
+                name = find_period_inverse(key, allowed_vars=unset_data_vars)
+                if name is not None:
+                    meta = self.core.meta_parameter(name)
+                    if logger.is_verbose(verbose):
+                        logger.log.info(f"{key} <> '{name}' ({meta}) in core")
+                    vars_to_set.append(name)
+                    data_to_set[name] = {key: data.get(key)}
+                    unset_data_vars.remove(name)
+
+            # Find rotated component
+            for key in data.keys():
+                name = find_rotated_component(key, allowed_vars=unset_data_vars)
+                if name is None:
+                    continue
+
+                meta = self.core.meta_parameter(name)
+                if not self.core.is_projected():
+                    if logger.is_verbose(verbose):
+                        logger.log.info(f"{key} <> '{name}' ({meta}) in core")
+                    vars_to_set.append(name)
+                    data_to_set[name] = {key: data.get(key)}
+                    unset_data_vars.remove(name)
+                    continue
+
+                twin_data = data.get(key.my_twin())
+                if twin_data is None:
+                    continue
+
+                if logger.is_verbose(verbose):
+                    logger.log.info(f"{key} <> '{name}' ({meta}) in core")
+                
+                vars_to_set.append(name)
+                data_to_set[name] = {key: data.get(key), key.my_twin(): twin_data}
+                unset_data_vars.remove(name)
+                   
+        for var in vars_to_set:
+            self.set_from(var, data_to_set.get(var), wrt=wrt, verbose=verbose)
+
+
+    def set_from(self, name: Union[str, MetaParameter],
+                 data: dict[MetaParameter, Union[np.ndarray, xr.DataArray, da.Array, float, int]],
+                 wrt=None,
+                 verbose: Optional[bool] = None
+                 ):
+        """Sets a given parameter from other type of data. Data is defined by MetaParameters and data is automatically recalculated.
+
+        The variable in the class needs to be set using a MetaParameter as well.
+
+        Example 1:
+
+        Data 'dd' is defined using gp.wind.WindDir, which is direction from. Then these to are equivalent:
+
+        skeleton.set('dd', 0)
+        skeleton.set_from('dd', {gp.wind.WindDirTo: 180})
+
+        Example 2:
+
+        Data 'tp' is defined using gp.wave.Tp. Then these three are equivalent:
+
+        skeleton.set('tp', 10)
+        skeleton.set_from('tp', {gp.wave.Fp: 0.1})
+        skeleton.set_from('tp', {gp.wave.Wp: 2*np.pi*0.1})
+
+
+        Example 3:
+
+        Data 'ff' is defined using gp.wind.Wind Then these three are equivalent:
+
+        skeleton.set('ff', 5)
+        skeleton.set_from('ff', {gp.wind.XWind: 3, gp.wind.YWind: 4})
+        skeleton.set_from('ff', {gp.wind.EastWind: 3, gp.wind.NorthWind: 4})
+
+        Note, that if 'ff' is set as a magnitude of gp.wind.XWind('u') and gp.wind.YWind('v'), then the above is equivalent to
+
+        skeleton.set('u', 3)
+        skeleton.set('v', 4)
+
+        But 'set_from' above works regardless of how 'ff' is defined (over X/YWind, East/NorthWind, or as a magnitude or data variable)
+
+        
+        Example 4:
+
+        Data 'u' is defined as the current component with respect to the grid, i.e. gp.ocean.XCurrent. Then these two are equivalent:
+
+        data.set('u', 0.3, wrt='lonlat')
+        data.set_from('u', {gp.ocean.EastCurrent: 0.3})
+
+        Note, that if the grid is defined over lon-lat (meaning the CRS is WGS84), then all of the following are equivalent:
+
+        data.set('u', 0.3)
+        data.set('u', 0.3, wrt='lonlat')
+        data.set_from('u', {gp.ocean.EastCurrent: 0.3})
+        data.set_from('u', {gp.ocean.XCurrent: 0.3})
+
+        Example 5:
+
+        Data 'u' is defined as the wind component with respect to the grid, i.e. gp.wind.XCurrent. Then it can be set as:
+
+        data.set_from('u', {gp.wind.Wind:10, gp.wind.WindDir: 180})
+
+        Here the wind is always with respect to true north (as defined by the standard_name of the parameter).
+        The component will automatically be roatated if the grid CRS is some other than WGS84
+        """
+        meta = self.core.meta_parameter(name)
+        if meta is None:
+            raise SkeletonError(f"Variable {name} needs to be defined in the class using a MetaParameter!")
+        cls = meta.cls
+        from . import compute_funcs
+
+        # Check if the parameter is given trivially
+        for key, val in data.items():
+            if gp.is_same_class(meta, key):
+                if logger.is_verbose(verbose):
+                    logger.log.info(f"{key} (wrt={wrt}) >> '{name}' ({meta})")
+                self.set(name, val, dir_type=key.dir_type(), wrt=wrt, verbose=verbose)
+                return
+
+        # Check direction/opposite direction
+        if cls.i_am() in ['direction', 'opposite_direction']:
+            for key, val in data.items():
+                if key.cls == cls.opposite_direction():
+                    if logger.is_verbose(verbose):
+                        logger.log.info(f"{key} (wrt={wrt}) >> '{name}' ({meta}): '{key.i_am()}' -> '{cls.i_am()}' (flip 180 deg)")
+                    self.set(name, val, dir_type=key.dir_type(), wrt=wrt, verbose=verbose)
+                    return
+        
+        # Period/Frequency
+        if cls.i_am() in ['period', 'frequency', 'angular_frequency']:
+            for key, val in data.items():
+                if key.find_me_in(cls.my_family().values(), return_first=True) is not None  and key.i_am() in ['period', 'frequency', 'angular_frequency']:
+                    func = compute_funcs.get_compute_function_one_var(cls, key)
+                    if logger.is_verbose(verbose):
+                        logger.log.info(f"{key} >> '{name}' ({meta}): '{key.i_am()}' -> '{cls.i_am()}' ({func})")
+                    self.set(name, func(val), verbose=verbose)
+                    return
+
+        # Components
+        if cls.my_twin() is not None:
+            
+            rot = cls.rot().find_me_in(data.keys(), return_first=True)
+            if rot is not None and not self.core.is_projected(): # XWind == EastWind if CRS is lonlat
+                if logger.is_verbose(verbose):
+                    logger.log.info(f"{rot} >> '{name}' ({meta})")
+                self.set(name, data.get(rot), wrt=wrt, verbose=verbose)
+            else:
+                rot_twin = cls.my_twin().rot().find_me_in(data.keys(), return_first=True)
+                if rot is not None and rot_twin is not None:
+                    if rot.i_am() == 'x':
+                        wrt = wrt or 'crs'
+                    else:
+                        if wrt not in ['lonlat', None]:
+                            raise ProjectionError(f"Trying to give a projected CRS {wrt} with a lon-lat references variable {rot}!")
+                        wrt = 'lonlat'
+                    twin_name = self.core.find_twin_component(name)
+                    self.set(twin_name, data.get(rot_twin), wrt=wrt, verbose=verbose) # Saves in buffer so rotation can be computed
+                    if logger.is_verbose(verbose):
+                        logger.log.info(f"{rot} (wrt={wrt}) >> '{name}' ({meta})")
+                    self.set(name, data.get(rot), wrt=wrt, verbose=verbose, _write_buffer=False) # Only write this one and discard buffer after computation
+
+
+            return
+        raise ValueError(f"No matching parameter for {name} [{meta}] found in {data.keys()}!")
+
+        
     def set(
         self,
         name: Union[str, MetaParameter],
@@ -1459,7 +1710,8 @@ class Skeleton:
         allow_reshape: bool = True,
         allow_transpose: bool = False,
         fit_to_data: bool = False, 
-        verbose: bool = False,
+        verbose: Optional[bool] = None,
+        _write_buffer: bool = True,
     ) -> None:
         """Sets or updates the data for a variable in the Skeleton.
 
@@ -1552,7 +1804,18 @@ class Skeleton:
 
         # Allows for setting using opposite direction variable
         if gp.is_gp(name):
-            name, dir_type, wrt = _find_variable_in_core(name, self.core, dir_type, wrt, verbose)
+            if dir_type is not None and dir_type != name.dir_type():
+                raise DirTypeError(f"Conflicting dir_type='{dir_type}' when setting a non-core variable {name} that has a dir_type='{name.dir_type()}'!")
+            
+            #if wrt == 'lonlat' and self.core.is_projected() and name.projection_type() == 'xy':
+            #    raise ProjectionError(f"Conflicting wrt = 'lonlat' when setting a non-core variable {name} in a projected grid that is rotated to grid!")
+            if name.projection_type() == 'lonlat': # E.g. gp.wind.EastWind
+                if self.core.is_projected() and wrt not in ['lonlat', None]: # Trying to specify a rotation for EastWind
+                    raise ProjectionError(f"Conflicting wrt = {wrt} when setting {name}, which is referenced to true north!")
+                elif not self.core.is_projected() and wrt not in ['lonlat', None, 'crs']: # Trying to specify a rotation for EastWind, 'crs' is 'lonlat' is a spehreical grid, so that is ok
+                    raise ProjectionError(f"Conflicting wrt = {wrt} when setting {name}, which is referenced to true north!")
+            self.set_from_data({name: data}, wrt=wrt, verbose=verbose)
+            return
         _dir_type_consistency_check(name, self.core, dir_type)
         
 
@@ -1617,6 +1880,7 @@ class Skeleton:
                 data=data,
                 wrt=wrt,
                 verbose=verbose,
+                _write_buffer=_write_buffer
             )
         else:
             self._set_data(
@@ -1703,13 +1967,12 @@ class Skeleton:
             wrt = wrt or obj.meta.projection_type()
         projection_to_do = _determine_projection_to_do(x_component, self.core, wrt, self.proj.is_engineering()) # List of rotations/unrotation to perform
         ux, uy = self._apply_projection_to_do(x_component, ux, uy, projection_to_do, verbose, proj_type='set', twin=y_component)
-        self.set(name=x_component, data=ux)
-        self.set(name=y_component, data=uy)
+        self._set_data(name=x_component, data=ux, verbose=verbose)
+        self._set_data(name=y_component, data=uy, verbose=verbose)
 
 
-    def _set_component(self, name:str, data: np.ndarray, wrt: Union[str, CRSValue, None], verbose: bool) -> None:
+    def _set_component(self, name:str, data: np.ndarray, wrt: Union[str, CRSValue, None], verbose: bool, _write_buffer: bool) -> None:
         projection_to_do = _determine_projection_to_do(name, self.core, wrt, self.proj.is_engineering()) # List of rotations/unrotation to perform
-
         twin = self.core.find_twin_component(name)
 
         
@@ -1718,7 +1981,7 @@ class Skeleton:
             if self._u_v_buffer.get(twin) is not None:
                 raise ProjectionError(f"Setting a component {name} without projections while it's twin {twin} is buffered because of projections. Something is not consistent.")
             if logger.is_verbose(verbose):
-                logger.log.info(f"Setting '{name}' without re-projections.")
+                logger.log.info(f"Not rotating '{name}'.")
             self._set_data(
                 name=name,
                 data=data,
@@ -1749,29 +2012,41 @@ class Skeleton:
 
 
         x_data, y_data = self._apply_projection_to_do(name, x_data, y_data, projection_to_do, verbose, proj_type='set', twin=twin)
-
         if self.core.is_component(name) == 'x':
             self._set_data(
                 name=name,
                 data=x_data,
                 verbose=verbose,
             )
-            self._set_data(
-                name=twin,
-                data=y_data,
-                verbose=verbose,
-            )
+            if _write_buffer:
+                if logger.is_verbose(verbose):
+                    logger.log.info(f"Writing '{twin}' data to class from buffer...")
+                self._set_data(
+                    name=twin,
+                    data=y_data,
+                    verbose=verbose,
+                )
+            else:
+                if logger.is_verbose(verbose):
+                    logger.log.info(f"NOT writing '{twin}' data to class from buffer...")
         else:
-            self._set_data(
-                name=twin,
-                data=x_data,
-                verbose=verbose,
-            )
+            if _write_buffer:
+                if logger.is_verbose(verbose):
+                    logger.log.info(f"Writing '{twin}' data to class from buffer...")
+                self._set_data(
+                    name=twin,
+                    data=x_data,
+                    verbose=verbose,
+                )
+            else:
+                if logger.is_verbose(verbose):
+                    logger.log.info(f"NOT writing '{twin}' data to class from buffer...")
             self._set_data(
                 name=name,
                 data=y_data,
                 verbose=verbose,
             )
+
         if logger.is_verbose(verbose):
             logger.log.info(f"Deleting '{twin}' data from buffer...")
         del self._u_v_buffer[twin]
@@ -2088,7 +2363,7 @@ class Skeleton:
             )
 
         if gp.is_gp(name):
-            name, dir_type, wrt = _find_variable_in_core(name, self.core, dir_type, wrt, verbose)
+            name = _find_variable_in_core(name, self.core, verbose)
 
         if name == "x":
             return self.x(strict=strict, **kwargs)
@@ -2327,7 +2602,6 @@ class Skeleton:
         set_dir_type = self.core.get_dir_type(name)
         dir_type = dir_type or set_dir_type
         
-
         projection_to_do = _determine_projection_to_do(name, self.core, wrt, self.proj.is_engineering()) # List of rotations/unrotation to perform
         if not projection_to_do:
             return dir_conversions.convert(data, in_type=set_dir_type, out_type=dir_type)
@@ -3122,6 +3396,9 @@ class Skeleton:
         else:
             inds, dx = self._yank_using_xy(x, y, fast, npoints)
 
+        if unique:
+            ravel = True
+
         if ravel:
             inds = inds.ravel()
             dx = dx.ravel()
@@ -3252,27 +3529,6 @@ class Skeleton:
 
 
         return ii.astype(int), dxx
-
-
-        # breakpoint()
-        # for n in range(number_of_points):
-        #     dxx, ii = None, None
-
-        #     if out_of_range_lats[n] or not fast:  # Over 84 lat so using slow method
-        #         dxx, ii = distance_funcs.min_distance(
-        #             lon[n], lat[n], lonlist, latlist, npoints
-        #         )
-        #     else:
-        #         dxx, ii = distance_funcs.min_cartesian_distance(
-        #             x[n], y[n], xlist, ylist, npoints
-        #         )
-
-        #     if dxx is not None:
-        #         inds.append(ii)
-        #         dx.append(dxx)
-        # return list(itertools.chain.from_iterable(inds)), list(
-        #     itertools.chain.from_iterable(dx)
-        # )
 
     @property
     def name(self) -> str:
@@ -3446,8 +3702,39 @@ def _determine_inds(coord_slice, all_vals):
     )[0]
     return coord_inds
 
+def _find_variable_in_core(name: MetaParameter, core: CoordinateManager, verbose: bool) -> str:
+    """Finds a geo-parameter in the core, accounting for that we might have been given an opposite direction (DirTo instead of Dir)
+    or that we might have a projected vs lonlat co,mponent
+    
+    Sets the dir_type and projected accordingly if not explicitly given by the user"""
+    if logger.is_verbose(verbose):
+        logger.log.info(f"Requested geo-parameter {name}")
+    
+    names = core.find(name)
+    if len(names) > 0:
+        if logger.is_verbose(verbose):
+            logger.log.info(f"Found directional geo-parameter {names} in dataset")
+   
+    if len(names) > 1:
+        if name.name in names:
+            if logger.is_verbose(verbose):
+                logger.log.info(f"Found {names} matching {name}. Choose '{name.name}' based on {name.__class__.__name__}.name.")            
+            names = [name.name]
+    
+    if len(names) == 0:
+        raise UnknownVariableError(f"Variable matching {name} not found!")
+    if len(names) > 1:
+        raise UnknownVariableError(
+            f"Found several variables ({names}) matching {name}!"
+        )
+    name = names[0]
+    if logger.is_verbose(verbose):
+        logger.log.info(f"Reading variable '{name}'")
 
-def _find_variable_in_core(name: MetaParameter, core: CoordinateManager, dir_type: str, wrt: CRSValue, verbose: bool) -> str:
+    return name
+
+
+def _find_variable_in_core_complex(name: MetaParameter, core: CoordinateManager, dir_type: str, wrt: CRSValue, verbose: bool) -> str:
     """Finds a geo-parameter in the core, accounting for that we might have been given an opposite direction (DirTo instead of Dir)
     or that we might have a projected vs lonlat co,mponent
     
@@ -3476,7 +3763,7 @@ def _find_variable_in_core(name: MetaParameter, core: CoordinateManager, dir_typ
                     if logger.is_verbose(verbose):
                         logger.log.info(f"Found component geo-parameter {var} in dataset")
                     if wrt is None:
-                        wrt = var.projection_type()
+                        wrt = 'crs' if var.projection_type() == 'xy' else 'lonlat'
                         if logger.is_verbose(verbose):
                             logger.log.info(f"'wrt' not specified, setting to '{wrt}'")
                     break
@@ -3554,7 +3841,7 @@ def _determine_projection_to_do(name: str, core: CoordinateManager, wrt: Union[s
         target_crs = 'lonlat'
     
     # If the specified CRS is the same as the cf-convention in skeleton -> do nothing
-    if wrt == target_crs:
+    if wrt == target_crs or wrt == core.proj.crs():
         return []
 
 

@@ -11,6 +11,7 @@ from scipy.stats import circmean
 from typing import Union, Optional
 from .resample.xr_regridders import xr_regridders
 from .resample.scipy_regridders import scipy_regridders
+from .resample.gs_regridders import gs_regridders
 from .resample.ravel import ravel_regridders
 import xarray as xr
 from scipy.ndimage import gaussian_filter
@@ -220,7 +221,7 @@ def init_new_class_to_grid(new_class, new_grid, data):
     new_data.meta.set(data.meta.get())
     return new_data
 
-REGRID_ENGINES = {'scipy': scipy_regridders, 'ravel': ravel_regridders, 'xr': xr_regridders}
+REGRID_ENGINES = {'scipy': scipy_regridders, 'ravel': ravel_regridders, 'xr': xr_regridders, 'gs': gs_regridders}
 
 class ResampleManager:
     def __init__(self, skeleton):
@@ -409,7 +410,7 @@ class ResampleManager:
 
         return new_data
 
-    def grid(self, new_grid: Skeleton, target_class: Optional[Skeleton] = None, engine: str='scipy', verbose: Optional[bool]=None, projected: Optional[bool]=None, **kwargs) -> Skeleton:
+    def grid(self, new_grid: Skeleton, target_class: Optional[Skeleton] = None, engine: str='gs', verbose: Optional[bool]=None, projected: Optional[bool]=None, **kwargs) -> Skeleton:
         """Regrids the data of the Skeleton onto a new grid.
 
         This method regrids the data from the current Skeleton to a specified new grid using 

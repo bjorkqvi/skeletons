@@ -101,5 +101,118 @@ def xr_regrid_gridded_to_point(data, new_grid, new_data, verbose, method: str='n
     return new_data
 
 
+def xr_regrid_point_to_point(data, new_grid, new_data, verbose, method: str='nearest', drop_nan: bool=False, mask_nan: float=None,**kwargs):
+    """Regrids gridded data using RegularGridInterpolator, which is faster than griddata"""
+    
+    if data.is_gridded():
+        raise Exception('Input data needs to be not gridded!')
 
-xr_regridders = {'gridded_to_gridded': xr_regrid_gridded_to_gridded,'gridded_to_point': xr_regrid_gridded_to_point, 'available': True, 'installation': 'Native (default)', 'options': 'drop_nan: bool, mask_nan: float'}
+    if new_data.is_gridded():
+        raise Exception('Requested grid needs to be not gridded!')
+    
+    if logger.is_verbose(verbose):
+        logger.log.info(f"Using method '{method}'")
+    
+    if drop_nan:
+        pass
+        #if logger.is_verbose(verbose):
+        #    logger.log.info(f'Cannot drop nans and keep data gridded. Redirecting interpolation to {xr_regrid_point_data}')
+        #new_data = xr_regrid_point_data(data, new_grid, new_data, verbose, method=method, drop_nan=drop_nan, mask_nan=mask_nan,**kwargs)
+        #return new_data
+
+
+
+    # x_expanded = False
+    # if data_doesnt_cover_request(x,y,xq,yq) and not data.core.is_projected():
+    #     if data_close_to_wrapping_180(x, data.dlon()):
+    #         if logger.is_verbose(verbose):
+    #             logger.log.info("Data doesn't cover requested area. Trying to see if it is a +-180 longitude wrapping issue...")
+    #         x = np.concatenate(([x[-1]-360], x, [x[0]+360]))
+    #         x_expanded = True
+
+    if logger.is_verbose(verbose):
+        if mask_nan is not None:
+            logger.log.info(f"Replacing nan values with {mask_nan}")
+
+    if method != 'nearest':
+        raise ValueError(f"'method' can only be 'nearest' when using xarray to regrid from a PointSkeleton. Use e.g. engine='scipy' instead.")
+    if data.core.is_projected():
+        x_target, y_target = new_data.xy(crs=data.proj.crs())
+    else:
+        x_target, y_target = new_data.lonlat()
+    
+    # Does a cartesian nearest neighbour search
+    inds_dict = data.yank_point(**{data.core.x_str: x_target, data.core.y_str: y_target})
+    
+    ds_i = data.ds().isel(inds=inds_dict['inds'])
+    if mask_nan is not None:
+        ds_i = ds_i.fillna(mask_nan)
+    for var in new_data.core.data_vars('nonspatial'):
+        raw_data = data.get(var)
+        if raw_data is not None:
+            raw_data = ds_i[var]
+            new_data.set(var, raw_data)
+
+    return new_data
+
+def xr_regrid_point_to_gridded(data, new_grid, new_data, verbose, method: str='nearest', drop_nan: bool=False, mask_nan: float=None,**kwargs):
+    """Regrids gridded data using RegularGridInterpolator, which is faster than griddata"""
+    
+    if data.is_gridded():
+        raise Exception('Input data needs to be not gridded!')
+
+    if not new_data.is_gridded():
+        raise Exception('Requested grid needs to be gridded!')
+    
+    if logger.is_verbose(verbose):
+        logger.log.info(f"Using method '{method}'")
+    
+    if drop_nan:
+        pass
+        #if logger.is_verbose(verbose):
+        #    logger.log.info(f'Cannot drop nans and keep data gridded. Redirecting interpolation to {xr_regrid_point_data}')
+        #new_data = xr_regrid_point_data(data, new_grid, new_data, verbose, method=method, drop_nan=drop_nan, mask_nan=mask_nan,**kwargs)
+        #return new_data
+
+
+
+    # x_expanded = False
+    # if data_doesnt_cover_request(x,y,xq,yq) and not data.core.is_projected():
+    #     if data_close_to_wrapping_180(x, data.dlon()):
+    #         if logger.is_verbose(verbose):
+    #             logger.log.info("Data doesn't cover requested area. Trying to see if it is a +-180 longitude wrapping issue...")
+    #         x = np.concatenate(([x[-1]-360], x, [x[0]+360]))
+    #         x_expanded = True
+
+    if logger.is_verbose(verbose):
+        if mask_nan is not None:
+            logger.log.info(f"Replacing nan values with {mask_nan}")
+
+    if method != 'nearest':
+        raise ValueError(f"'method' can only be 'nearest' when using xarray to regrid from a PointSkeleton. Use e.g. engine='scipy' instead.")
+    if data.core.is_projected():
+        x_target, y_target = new_data.xy(crs=data.proj.crs())
+    else:
+        x_target, y_target = new_data.lonlat()
+    
+    # Does a cartesian nearest neighbour search
+    inds_dict = data.yank_point(**{data.core.x_str: x_target, data.core.y_str: y_target})
+    
+    ds_i = data.ds().isel(inds=inds_dict['inds'])
+    if mask_nan is not None:
+        ds_i = ds_i.fillna(mask_nan)
+    for var in new_data.core.data_vars('nonspatial'):
+        raw_data = data.get(var)
+        if raw_data is not None:
+            raw_data = ds_i[var]
+            new_data.set(var, raw_data.data, fit_to_data=True)
+
+    return new_data
+
+xr_regridders = {'gridded_to_gridded': xr_regrid_gridded_to_gridded,
+                 'gridded_to_point': xr_regrid_gridded_to_point,
+                 'point_to_point': xr_regrid_point_to_point, 
+                 'point_to_gridded': xr_regrid_point_to_gridded, 
+                 'available': True, 
+                 'installation': 'Native', 
+                 'options': 'drop_nan: bool, mask_nan: float'}

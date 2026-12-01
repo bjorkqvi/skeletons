@@ -193,15 +193,17 @@ def scipy_regrid_point_data(data, new_grid, new_data, verbose, method: str ='nea
                     new_data.set(var_name, new_array)
                 elif set(spatial_coords + ['time']) == set(squeezed_var_coords) and 'time' in new_data.core.coords():
                     if logger.is_verbose(verbose):
-                        logger.log.info(f"'{var_name}' {var_coords}: Regridding over time.", end='')
+                        logger.log.info(f"'{var_name}' {var_coords}: Regridding over time.")
                     new_array = np.empty(new_data.shape(var_name))
                     Nt = len(data.time())
                     ct = 0
+                    ct2 = 1
                     for t in range(Nt):
                         if ct > Nt/10:
                             if logger.is_verbose(verbose):
-                                logger.log.info('.', end='')
+                                logger.log.info(f'{ct/Nt*100*ct2}%')
                             ct = 0
+                            ct2 += 1
 
                         # Flatten the data for the current time step
                         source_values = data.get(var_name)[t, ...].flatten()
