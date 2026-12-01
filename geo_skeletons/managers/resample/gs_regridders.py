@@ -17,12 +17,12 @@ def gs_regridder(data, new_grid, new_data, verbose, method: str='nearest', drop_
     else:
         if new_data.is_gridded():
             if method == 'nearest':
-                func = xr_regridders.get('point_to gridded')
+                func = xr_regridders.get('point_to_gridded')
             else:
                 func = scipy_regridders.get('point_to_gridded')
         else:
             if method == 'nearest':
-                func = xr_regridders.get('point_to point')
+                func = xr_regridders.get('point_to_point')
             else:
                 func = scipy_regridders.get('point_to_point')
     if logger.is_verbose(verbose):

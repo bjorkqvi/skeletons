@@ -2679,7 +2679,7 @@ class Skeleton:
             else:
                 x_data = twin_data
                 y_data = data
-            breakpoint()
+
             x_data, y_data = self._apply_projection_to_do(name, x_data, y_data, projection_to_do, verbose, proj_type='get')
 
             if my_param.i_am() in ['x','east']:

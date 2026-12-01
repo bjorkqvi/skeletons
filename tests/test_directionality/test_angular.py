@@ -68,7 +68,7 @@ def test_angular_gp():
     np.testing.assert_almost_equal(np.mean(points.u(strict=False)), 1)
     np.testing.assert_almost_equal(np.mean(points.v(strict=False)), -1)
     np.testing.assert_almost_equal(np.mean(points.wind(strict=False)), 2**0.5)
-    np.testing.assert_almost_equal(np.mean(points.wdir(strict=False)), 315)
+    np.testing.assert_almost_equal(np.mean(points.wdir(strict=False, wrt='crs')), 315)
     np.testing.assert_almost_equal(np.mean(points.us(strict=False)), 0.1)
     np.testing.assert_almost_equal(np.mean(points.us_dir(strict=False)), 0)
 
@@ -79,13 +79,13 @@ def test_angular_gp():
     assert points.us(strict=True) is None
     assert points.us_dir(strict=True) is None
     np.testing.assert_almost_equal(
-        np.median(points.wdir(empty=True, dask=False)), 135 + 180
+        np.median(points.wdir(empty=True, dask=False, wrt='crs')), 135 + 180
     )
     np.testing.assert_almost_equal(
-        np.median(points.wdir(empty=True, dir_type="math", dask=False)), -np.pi / 4
+        np.median(points.wdir(empty=True, dir_type="math", dask=False, wrt='crs')), -np.pi / 4
     )
     np.testing.assert_almost_equal(
-        np.median(points.wdir(empty=True, dir_type="to", dask=False)), 135
+        np.median(points.wdir(empty=True, dir_type="to", dask=False, wrt='crs')), 135
     )
     np.testing.assert_almost_equal(np.median(points.us_dir(empty=True, dask=False)), 0)
 
@@ -120,9 +120,9 @@ def test_angular_gp_flip_dir():
     np.testing.assert_almost_equal(np.mean(points.u(strict=False)), 1)
     np.testing.assert_almost_equal(np.mean(points.v(strict=False)), -1)
     np.testing.assert_almost_equal(np.mean(points.wind(strict=False)), 2**0.5)
-    np.testing.assert_almost_equal(np.mean(points.wdir(strict=False)), 135)
+    np.testing.assert_almost_equal(np.mean(points.wdir(strict=False, wrt='crs')), 135)
     np.testing.assert_almost_equal(np.mean(points.us(strict=False)), 0.1)
-    np.testing.assert_almost_equal(np.mean(points.us_dir(strict=False)), 0)
+    np.testing.assert_almost_equal(np.mean(points.us_dir(strict=False, wrt='crs')), 0)
 
     assert points.u(strict=True) is None
     assert points.v(strict=True) is None
@@ -131,9 +131,9 @@ def test_angular_gp_flip_dir():
     assert points.us(strict=True) is None
     assert points.us_dir(strict=True) is None
 
-    np.testing.assert_almost_equal(np.median(points.wdir(empty=True, dask=False)), 135)
+    np.testing.assert_almost_equal(np.median(points.wdir(empty=True, dask=False, wrt='crs')), 135)
     np.testing.assert_almost_equal(
-        np.median(points.wdir(empty=True, dir_type="math", dask=False)), -np.pi / 4
+        np.median(points.wdir(empty=True, dir_type="math", dask=False, wrt='crs')), -np.pi / 4
     )
 
     np.testing.assert_almost_equal(np.median(points.us_dir(empty=True, dask=False)), 0)

@@ -33,6 +33,20 @@ def test_check_consistency_decode_components(ds):
 
 
     wind_components = WindLonLat.from_ds(ds, priority='components')
+    # #data2 = wind_components.sel(lon=slice(3,4.5), lat=slice(40,70), crop='inner')
+    # data2 = wind_components.proj_grid(crop='inner', name='inner')
+    # data3 = wind_components.proj_grid(crop='outer', name='outer')
+    # #wind_components.quicklook(compare=[data2, data3, wind_components], proj='lonlat')
+    # wind2 = wind_components.ravel().resample.grid(data3, mask_nan=0, method='linear', verbose=True)
+    # breakpoint()
+    # wind2 = wind_components.ravel().resample.grid(data3, engine='xr', mask_nan=0)
+    # wind2.quicklook()
+    # #wind_components.resample.engines()
+    # breakpoint()
+    
+    
+
+
     np.testing.assert_array_almost_equal(ds.x_wind_10m.values.squeeze(), wind_components.u(wrt='crs'), decimal=3)
     np.testing.assert_array_almost_equal(ds.y_wind_10m.values.squeeze(), wind_components.v(wrt='crs'), decimal=3)
     np.testing.assert_array_almost_equal(ds.wind_speed.values.squeeze(), wind_components.ff(), decimal=3)

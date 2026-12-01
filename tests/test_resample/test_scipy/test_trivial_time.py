@@ -14,7 +14,7 @@ def test_scipy_grid_grid():
     new_grid = GriddedSkeleton(lon=(10.1, 20.1), lat=(50.1, 60.1))
     new_grid.set_spacing(nx=11, ny=21)
 
-    new_data = data.resample.grid(new_grid)
+    new_data = data.resample.grid(new_grid, engine='scipy')
 
     assert new_data.is_gridded()
     np.testing.assert_array_almost_equal(new_data.lon(), new_grid.lon())
@@ -34,7 +34,7 @@ def test_scipy_point_grid():
     new_grid = GriddedSkeleton(lon=(10.1, 20.1), lat=(50.1, 60.1))
     new_grid.set_spacing(nx=11, ny=21)
 
-    new_data = data.resample.grid(new_grid)
+    new_data = data.resample.grid(new_grid, engine='scipy')
 
     assert new_data.is_gridded()
     np.testing.assert_array_almost_equal(new_data.lon(), new_grid.lon())
@@ -53,7 +53,7 @@ def test_scipy_grid_point():
 
     new_grid = PointSkeleton(lon=(10.1, 19.9), lat=(50.1, 59.9))
 
-    new_data = data.resample.grid(new_grid)
+    new_data = data.resample.grid(new_grid, engine='scipy')
 
     assert not new_data.is_gridded()
     np.testing.assert_array_almost_equal(new_data.lon(), new_grid.lon())
@@ -72,7 +72,7 @@ def test_scipy_point_point():
     new_grid = PointSkeleton(lon=(10.1, 20.1), lat=(50.1, 60.1))
     
 
-    new_data = data.resample.grid(new_grid)
+    new_data = data.resample.grid(new_grid, engine='scipy')
 
     assert not new_data.is_gridded()
     np.testing.assert_array_almost_equal(new_data.lon(), new_grid.lon())

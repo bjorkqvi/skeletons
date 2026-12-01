@@ -68,15 +68,21 @@ def scipy_regrid_gridded_data(data, new_grid, new_data, verbose, method: str='ne
                 logger.log.info("Data doesn't cover requested area. Trying to see if it is a +-180 longitude wrapping issue...")
             x = np.concatenate(([x[-1]-360], x, [x[0]+360]))
             x_expanded = True
+    
+    fill_value = kwargs.get('fill_value')
     bounds_error = True
-    fill_value = np.nan
     if data_doesnt_cover_request(x,y,xq,yq):
-        x, y = data.lon(native=True), data.lat(native=True)
-        if logger.is_verbose(verbose):
-            logger.log.info(f"Data ({data.core.x_str}={data.edges(data.core.x_str)}, {data.core.y_str}={data.edges(data.core.y_str)}) doesnt cover new grid ({data.core.x_str}=({min(xq):.4f}, {max(xq):.4f}, {data.core.y_str}=({min(yq):.4f}, {max(yq):.4f})). Fill_value will be np.nan!")
-        bounds_error = False
-        #new_data = scipy_regrid_point_data(data, new_grid, new_data, verbose, method=method, drop_nan=drop_nan, mask_nan=mask_nan,**kwargs)
-        #return new_data
+        if fill_value is None:
+            if logger.is_verbose(verbose):
+                logger.log.info(f"Data ({data.core.x_str}={data.edges(data.core.x_str)}, {data.core.y_str}={data.edges(data.core.y_str)}) doesnt cover new grid ({data.core.x_str}=({min(xq):.4f}, {max(xq):.4f}, {data.core.y_str}=({min(yq):.4f}, {max(yq):.4f})), and no 'fill_value', given, redirecting to {scipy_regrid_point_data}...")
+            new_data = scipy_regrid_point_data(data, new_grid, new_data, verbose, method=method, drop_nan=drop_nan, mask_nan=mask_nan,**kwargs)
+            return new_data
+        else:
+            x, y = data.lon(native=True), data.lat(native=True)
+            if logger.is_verbose(verbose):
+                logger.log.info(f"Data ({data.core.x_str}={data.edges(data.core.x_str)}, {data.core.y_str}={data.edges(data.core.y_str)}) doesnt cover new grid ({data.core.x_str}=({min(xq):.4f}, {max(xq):.4f}, {data.core.y_str}=({min(yq):.4f}, {max(yq):.4f})). Fill_value will be np.nan!")
+            bounds_error = False
+    
 
     if logger.is_verbose(verbose):
         if mask_nan is not None:
@@ -131,7 +137,7 @@ def scipy_regrid_gridded_data(data, new_grid, new_data, verbose, method: str='ne
                 interpolated_values = interpolator(qp)
                 # Make sure to get the reprojection rights for components
                 meta = data.core.meta_parameter(var_name)
-                if meta.i_am() in ['x', 'y']:
+                if meta is not None and meta.i_am() in ['x', 'y']:
                     wrt = data.proj.crs()
                 else:
                     wrt = None
@@ -196,7 +202,7 @@ def scipy_regrid_point_data(data, new_grid, new_data, verbose, method: str ='nea
                     
                     new_array = griddata(points, source_values, (target_lon, target_lat), method=method)
                     meta = data.core.meta_parameter(var_name)
-                    if meta.i_am() in ['x', 'y']:
+                    if meta is not None and meta.i_am() in ['x', 'y']:
                         wrt = data.proj.crs()
                     else:
                         wrt = None
@@ -233,7 +239,7 @@ def scipy_regrid_point_data(data, new_grid, new_data, verbose, method: str ='nea
                         ct += 1
                     # Make sure to get the reprojection rights for components
                     meta = data.core.meta_parameter(var_name)
-                    if meta.i_am() in ['x', 'y']:
+                    if meta is not None and meta.i_am() in ['x', 'y']:
                         wrt = data.proj.crs()
                     else:
                         wrt = None

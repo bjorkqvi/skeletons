@@ -23,7 +23,7 @@ def test_scipy_grid_grid():
     new_grid = GriddedSkeleton(lon=(10.1, 20.1), lat=(50.1, 60.1))
     new_grid.set_spacing(nx=11, ny=21)
 
-    new_data = data.resample.grid(new_grid)
+    new_data = data.resample.grid(new_grid, engine='scipy')
 
     assert new_data.is_gridded()
     np.testing.assert_array_almost_equal(new_data.lon(), new_grid.lon())
@@ -32,6 +32,15 @@ def test_scipy_grid_grid():
     np.testing.assert_array_almost_equal(new_data.u(), data.u())
     np.testing.assert_array_almost_equal(new_data.v(), data.v())
 
+    new_data = data.resample.grid(new_grid, engine='scipy', fill_value=np.nan)
+    np.testing.assert_array_almost_equal(new_data.lon(), new_grid.lon())
+    np.testing.assert_array_almost_equal(new_data.lat(), new_grid.lat())
+
+    np.testing.assert_array_almost_equal(new_data.u()[:-1,:-1], data.u()[:-1,:-1])
+    np.testing.assert_array_almost_equal(new_data.v()[:-1,:-1], data.v()[:-1,:-1])
+
+    assert np.all(np.isnan(new_data.u()[-1,:]))
+    assert np.all(np.isnan(new_data.u()[:,-1]))
 def test_scipy_point_grid():
     data = Wind(
         lon=(10, 20), lat=(50, 60)
@@ -42,7 +51,7 @@ def test_scipy_point_grid():
     new_grid = GriddedSkeleton(lon=(10.1, 20.1), lat=(50.1, 60.1))
     new_grid.set_spacing(nx=11, ny=21)
 
-    new_data = data.resample.grid(new_grid)
+    new_data = data.resample.grid(new_grid, engine='scipy')
 
     assert new_data.is_gridded()
     np.testing.assert_array_almost_equal(new_data.lon(), new_grid.lon())
@@ -61,7 +70,7 @@ def test_scipy_grid_point():
 
     new_grid = PointSkeleton(lon=(10.1, 19.9), lat=(50.1, 59.9))
 
-    new_data = data.resample.grid(new_grid)
+    new_data = data.resample.grid(new_grid, engine='scipy')
 
     assert not new_data.is_gridded()
     np.testing.assert_array_almost_equal(new_data.lon(), new_grid.lon())
@@ -80,7 +89,7 @@ def test_scipy_point_point():
     new_grid = PointSkeleton(lon=(10.1, 20.1), lat=(50.1, 60.1))
     
 
-    new_data = data.resample.grid(new_grid)
+    new_data = data.resample.grid(new_grid, engine='scipy')
 
     assert not new_data.is_gridded()
     np.testing.assert_array_almost_equal(new_data.lon(), new_grid.lon())
@@ -116,14 +125,14 @@ def test_nan_treatment_point_point_to_utm():
 
     grid = Wind(x=data.edges('x'),y=data.edges('y'), crs=data.proj.utm())
 
-    new_data_high = data_high.resample.grid(grid)
-    new_data_high_from_nan = data_nan.resample.grid(grid, mask_nan=100)
-    new_data_drop_nan = data_nan.resample.grid(grid, drop_nan=True)
+    new_data_high = data_high.resample.grid(grid, engine='scipy')
+    new_data_high_from_nan = data_nan.resample.grid(grid, mask_nan=100, engine='scipy')
+    new_data_drop_nan = data_nan.resample.grid(grid, drop_nan=True, engine='scipy')
 
     np.testing.assert_array_almost_equal(new_data_high.u(), new_data_high_from_nan.u())
     np.testing.assert_array_almost_equal(new_data_high.v(), new_data_high_from_nan.v())
-    np.testing.assert_array_almost_equal(data.u()[[1,-1]], new_data_drop_nan.u())
-    np.testing.assert_array_almost_equal(data.v()[[1,-1]], new_data_drop_nan.v())
+    np.testing.assert_array_almost_equal(data.u()[[1,-1]], new_data_drop_nan.u(wrt='lonlat'))
+    np.testing.assert_array_almost_equal(data.v()[[1,-1]], new_data_drop_nan.v(wrt='lonlat'))
 
 def test_nan_treatment_point_point():
     data = Wind(lon=(10,11,12,20), lat=(50,50,51,60))
@@ -152,14 +161,14 @@ def test_nan_treatment_point_point():
 
     grid = Wind(lon=(10.1,11.1,12.1,20.1), lat=(50.1,50.1,51.1,60.1))
 
-    new_data = data.resample.grid(grid)
-    new_data_high = data_high.resample.grid(grid)
-    new_data_high_from_nan = data_nan.resample.grid(grid, mask_nan=100)
-    new_data_drop_nan = data_nan.resample.grid(grid, drop_nan=True)
+    new_data = data.resample.grid(grid, engine='scipy')
+    new_data_high = data_high.resample.grid(grid, engine='scipy')
+    new_data_high_from_nan = data_nan.resample.grid(grid, mask_nan=100, engine='scipy')
+    new_data_drop_nan = data_nan.resample.grid(grid, drop_nan=True, engine='scipy')
 
     np.testing.assert_array_almost_equal(new_data_high.u(), new_data_high_from_nan.u())
     np.testing.assert_array_almost_equal(new_data_high.v(), new_data_high_from_nan.v())
-    
+
     u[0] = u[1]
     v[0] = v[1]
     np.testing.assert_array_almost_equal(u, new_data_drop_nan.u())
@@ -196,10 +205,10 @@ def test_nan_treatment_grid_grid():
     grid = WindGrid(lon=(10.5,19.5),lat=(50.5,59.51))
     grid.set_spacing(nx=10, ny=11)
     
-    new_data = data.resample.grid(grid)
-    new_data_high = data_high.resample.grid(grid)
-    new_data_high_from_nan = data_nan.resample.grid(grid, mask_nan=100)
-    new_data_drop_nan = data_nan.resample.grid(grid, drop_nan=True)
+    new_data = data.resample.grid(grid, engine='scipy')
+    new_data_high = data_high.resample.grid(grid, engine='scipy')
+    new_data_high_from_nan = data_nan.resample.grid(grid, mask_nan=100, engine='scipy')
+    new_data_drop_nan = data_nan.resample.grid(grid, drop_nan=True, engine='scipy')
     
     np.testing.assert_array_almost_equal(new_data_high.u(), new_data_high_from_nan.u())
     np.testing.assert_array_almost_equal(new_data_high.v(), new_data_high_from_nan.v())
@@ -239,10 +248,10 @@ def test_nan_treatment_grid_point():
 
     grid = Wind(lon=(10.1,11.1,12.1,20.1), lat=(50.1,50.1,51.1,60.1))
 
-    new_data = data.sel(lat=slice(51,60)).resample.grid(grid)
-    new_data_high = data_high.resample.grid(grid)
-    new_data_high_from_nan = data_nan.resample.grid(grid, mask_nan=100)
-    new_data_drop_nan = data_nan.resample.grid(grid, drop_nan=True)
+    new_data = data.sel(lat=slice(51,60)).resample.grid(grid, engine='scipy')
+    new_data_high = data_high.resample.grid(grid, engine='scipy')
+    new_data_high_from_nan = data_nan.resample.grid(grid, mask_nan=100, engine='scipy')
+    new_data_drop_nan = data_nan.resample.grid(grid, drop_nan=True, engine='scipy')
 
     np.testing.assert_array_almost_equal(new_data_high.u(), new_data_high_from_nan.u())
     np.testing.assert_array_almost_equal(new_data_high.v(), new_data_high_from_nan.v())
@@ -277,10 +286,10 @@ def test_nan_treatment_point_grid():
     grid = WindGrid(lon=(10.5,19.5),lat=(50.5,59.5))
     grid.set_spacing(nx=10, ny=11)
 
-    new_data = data.sel(inds=slice(1,None)).resample.grid(grid)
-    new_data_high = data_high.resample.grid(grid)
-    new_data_high_from_nan = data_nan.resample.grid(grid, mask_nan=100)
-    new_data_drop_nan = data_nan.resample.grid(grid, drop_nan=True)
+    new_data = data.sel(inds=slice(1,None)).resample.grid(grid, engine='scipy')
+    new_data_high = data_high.resample.grid(grid, engine='scipy')
+    new_data_high_from_nan = data_nan.resample.grid(grid, mask_nan=100, engine='scipy')
+    new_data_drop_nan = data_nan.resample.grid(grid, drop_nan=True, engine='scipy')
 
     np.testing.assert_array_almost_equal(new_data_high.u(), new_data_high_from_nan.u())
     np.testing.assert_array_almost_equal(new_data_high.v(), new_data_high_from_nan.v())
@@ -298,7 +307,7 @@ def test_scipy_dont_regrid_empty_vars():
     new_grid = GriddedSkeleton(lon=(10.1, 20.1), lat=(50.1, 60.1))
     new_grid.set_spacing(nx=11, ny=21)
 
-    new_data = data.resample.grid(new_grid)
+    new_data = data.resample.grid(new_grid, engine='scipy')
 
     assert new_data.u(strict=True) is not None
     assert new_data.v(strict=True) is not None
@@ -312,7 +321,7 @@ def test_scipy_dont_regrid_empty_vars():
     new_grid = GriddedSkeleton(lon=(10.1, 20.1), lat=(50.1, 60.1))
     new_grid.set_spacing(nx=11, ny=21)
 
-    new_data = data.resample.grid(new_grid)
+    new_data = data.resample.grid(new_grid, engine='scipy')
 
     assert new_data.u(strict=True) is not None
     assert new_data.v(strict=True) is None

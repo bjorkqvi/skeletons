@@ -77,14 +77,14 @@ def add_mask(
             
             if coord in CARTESIAN_STRINGS:
                 x, y = self.xy(
-                     native=native, strict=strict, crs=crs, verbose=verbose,  **kwargs
+                     native=native, strict=strict, crs=crs,  **kwargs
                 )
                 if x is None:
                     return None, None
                 return x[mask.ravel()], y[mask.ravel()]
             elif coord in SPHERICAL_STRINGS:
                 lon, lat = self.lonlat(
-                    native=native, strict=strict, crs=crs, verbose=verbose,  **kwargs
+                    native=native, strict=strict, crs=crs,   **kwargs
                 )
                 if lon is None:
                     return None, None
@@ -108,13 +108,13 @@ def add_mask(
 
             if coord in CARTESIAN_STRINGS:
 
-                x, y = self.xy(native=native, strict=strict, crs=crs, verbose=verbose,  **kwargs
+                x, y = self.xy(native=native, strict=strict, crs=crs, **kwargs
                 )
                 if x is None:
                     return None, None
                 return x[mask.ravel()], y[mask.ravel()]
             elif coord in SPHERICAL_STRINGS:
-                lon, lat = self.lonlat(native=native, strict=strict, crs=crs, verbose=verbose,  **kwargs
+                lon, lat = self.lonlat(native=native, strict=strict, crs=crs,   **kwargs
                 )
                 if lon is None:
                     return None, None

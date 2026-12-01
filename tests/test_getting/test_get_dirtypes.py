@@ -3,7 +3,7 @@ from geo_skeletons import PointSkeleton, GriddedSkeleton
 from geo_skeletons.decorators import add_datavar
 import pytest 
 import numpy as np
-
+from geo_skeletons.errors import DirTypeError
 @pytest.fixture
 def wave():
     @add_datavar(gp.wave.Dirp)
@@ -56,11 +56,13 @@ def test_get_dir_type_point(wave):
 def test_get_dir_type_point_gp(wave):
     np.testing.assert_array_almost_equal(wave.get(gp.wave.Dirp),180)
     np.testing.assert_array_almost_equal(wave.get(gp.wave.Dirp, dir_type='from'),180)
-    np.testing.assert_array_almost_equal(wave.get(gp.wave.Dirp, dir_type='to'),0)
+    with pytest.raises(DirTypeError):
+        np.testing.assert_array_almost_equal(wave.get(gp.wave.Dirp, dir_type='to'),0)
 
 def test_get_dir_type_point_gp_opposite(wave):
     np.testing.assert_array_almost_equal(wave.get(gp.wave.DirpTo),0)
-    np.testing.assert_array_almost_equal(wave.get(gp.wave.DirpTo, dir_type='from'),180)
+    with pytest.raises(DirTypeError):
+        np.testing.assert_array_almost_equal(wave.get(gp.wave.DirpTo, dir_type='from'),180)
     np.testing.assert_array_almost_equal(wave.get(gp.wave.DirpTo, dir_type='to'),0)
 
 def test_get_dir_type_grid(wavegrid):
@@ -71,11 +73,13 @@ def test_get_dir_type_grid(wavegrid):
 def test_get_dir_type_grid_gp(wavegrid):
     np.testing.assert_array_almost_equal(wavegrid.get(gp.wave.Dirp),180)
     np.testing.assert_array_almost_equal(wavegrid.get(gp.wave.Dirp, dir_type='from'),180)
-    np.testing.assert_array_almost_equal(wavegrid.get(gp.wave.Dirp, dir_type='to'),0)
+    with pytest.raises(DirTypeError):
+        np.testing.assert_array_almost_equal(wavegrid.get(gp.wave.Dirp, dir_type='to'),0)
 
 def test_get_dir_type_grid_gp_opposite(wavegrid):
     np.testing.assert_array_almost_equal(wavegrid.get(gp.wave.DirpTo),0)
-    np.testing.assert_array_almost_equal(wavegrid.get(gp.wave.DirpTo, dir_type='from'),180)
+    with pytest.raises(DirTypeError):
+        np.testing.assert_array_almost_equal(wavegrid.get(gp.wave.DirpTo, dir_type='from'),180)
     np.testing.assert_array_almost_equal(wavegrid.get(gp.wave.DirpTo, dir_type='to'),0)
 
 
@@ -88,11 +92,13 @@ def test_get_dir_type_point_to(waveto):
 def test_get_dir_type_point_gp_to(waveto):
     np.testing.assert_array_almost_equal(waveto.get(gp.wave.Dirp),180)
     np.testing.assert_array_almost_equal(waveto.get(gp.wave.Dirp, dir_type='from'),180)
-    np.testing.assert_array_almost_equal(waveto.get(gp.wave.Dirp, dir_type='to'),0)
+    with pytest.raises(DirTypeError):
+        np.testing.assert_array_almost_equal(waveto.get(gp.wave.Dirp, dir_type='to'),0)
 
 def test_get_dir_type_point_gp_opposite_to(waveto):
     np.testing.assert_array_almost_equal(waveto.get(gp.wave.DirpTo),0)
-    np.testing.assert_array_almost_equal(waveto.get(gp.wave.DirpTo, dir_type='from'),180)
+    with pytest.raises(DirTypeError):
+        np.testing.assert_array_almost_equal(waveto.get(gp.wave.DirpTo, dir_type='from'),180)
     np.testing.assert_array_almost_equal(waveto.get(gp.wave.DirpTo, dir_type='to'),0)
 
 def test_get_dir_type_grid_to(wavegridto):
@@ -103,9 +109,11 @@ def test_get_dir_type_grid_to(wavegridto):
 def test_get_dir_type_grid_gp_to(wavegridto):
     np.testing.assert_array_almost_equal(wavegridto.get(gp.wave.Dirp),180)
     np.testing.assert_array_almost_equal(wavegridto.get(gp.wave.Dirp, dir_type='from'),180)
-    np.testing.assert_array_almost_equal(wavegridto.get(gp.wave.Dirp, dir_type='to'),0)
+    with pytest.raises(DirTypeError):
+        np.testing.assert_array_almost_equal(wavegridto.get(gp.wave.Dirp, dir_type='to'),0)
 
 def test_get_dir_type_grid_gp_opposite_to(wavegridto):
     np.testing.assert_array_almost_equal(wavegridto.get(gp.wave.DirpTo),0)
-    np.testing.assert_array_almost_equal(wavegridto.get(gp.wave.DirpTo, dir_type='from'),180)
+    with pytest.raises(DirTypeError):
+        np.testing.assert_array_almost_equal(wavegridto.get(gp.wave.DirpTo, dir_type='from'),180)
     np.testing.assert_array_almost_equal(wavegridto.get(gp.wave.DirpTo, dir_type='to'),0)

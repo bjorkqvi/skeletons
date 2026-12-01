@@ -24,4 +24,4 @@ def test_min_cartesian_dist():
     y = np.random.uniform(0, 100000, num_points)
     ddo, iio = min_cartesian_distance_old(500,500, x,y, npoints=2)
     dd, id = min_cartesian_distance([500, 600, 10000],[500, 600, 10000], x, y, npoints=2)
-    breakpoint()
+    

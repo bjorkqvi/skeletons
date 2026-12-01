@@ -3,7 +3,7 @@ from geo_skeletons import PointSkeleton, GriddedSkeleton
 from geo_skeletons.decorators import add_datavar, add_magnitude
 import pytest 
 import numpy as np
-
+from geo_skeletons.errors import DirTypeError
 @pytest.fixture
 def wind():
     @add_magnitude(gp.wind.Wind('ff'), x='u', y='v', direction=gp.wind.WindDir('dd'))
@@ -70,11 +70,13 @@ def test_get_dir_type_point(wind):
 def test_get_dir_type_point_gp(wind):
     np.testing.assert_array_almost_equal(wind.get(gp.wind.WindDir),180)
     np.testing.assert_array_almost_equal(wind.get(gp.wind.WindDir, dir_type='from'),180)
-    np.testing.assert_array_almost_equal(wind.get(gp.wind.WindDir, dir_type='to'),0)
+    with pytest.raises(DirTypeError):
+        np.testing.assert_array_almost_equal(wind.get(gp.wind.WindDir, dir_type='to'),0)
 
 def test_get_dir_type_point_gp_opposite(wind):
     np.testing.assert_array_almost_equal(wind.get(gp.wind.WindDirTo),0)
-    np.testing.assert_array_almost_equal(wind.get(gp.wind.WindDirTo, dir_type='from'),180)
+    with pytest.raises(DirTypeError):
+        np.testing.assert_array_almost_equal(wind.get(gp.wind.WindDirTo, dir_type='from'),180)
     np.testing.assert_array_almost_equal(wind.get(gp.wind.WindDirTo, dir_type='to'),0)
 
 def test_get_dir_type_grid(windgrid):
@@ -85,11 +87,13 @@ def test_get_dir_type_grid(windgrid):
 def test_get_dir_type_grid_gp(windgrid):
     np.testing.assert_array_almost_equal(windgrid.get(gp.wind.WindDir),180)
     np.testing.assert_array_almost_equal(windgrid.get(gp.wind.WindDir, dir_type='from'),180)
-    np.testing.assert_array_almost_equal(windgrid.get(gp.wind.WindDir, dir_type='to'),0)
+    with pytest.raises(DirTypeError):
+        np.testing.assert_array_almost_equal(windgrid.get(gp.wind.WindDir, dir_type='to'),0)
 
 def test_get_dir_type_grid_gp_opposite(windgrid):
     np.testing.assert_array_almost_equal(windgrid.get(gp.wind.WindDirTo),0)
-    np.testing.assert_array_almost_equal(windgrid.get(gp.wind.WindDirTo, dir_type='from'),180)
+    with pytest.raises(DirTypeError):
+        np.testing.assert_array_almost_equal(windgrid.get(gp.wind.WindDirTo, dir_type='from'),180)
     np.testing.assert_array_almost_equal(windgrid.get(gp.wind.WindDirTo, dir_type='to'),0)
 
 
@@ -103,11 +107,13 @@ def test_get_dir_type_point_to(windto):
 def test_get_dir_type_point_gp_to(windto):
     np.testing.assert_array_almost_equal(windto.get(gp.wind.WindDir),180)
     np.testing.assert_array_almost_equal(windto.get(gp.wind.WindDir, dir_type='from'),180)
-    np.testing.assert_array_almost_equal(windto.get(gp.wind.WindDir, dir_type='to'),0)
+    with pytest.raises(DirTypeError):
+        np.testing.assert_array_almost_equal(windto.get(gp.wind.WindDir, dir_type='to'),0)
 
 def test_get_dir_type_point_gp_opposite_to(windto):
     np.testing.assert_array_almost_equal(windto.get(gp.wind.WindDirTo),0)
-    np.testing.assert_array_almost_equal(windto.get(gp.wind.WindDirTo, dir_type='from'),180)
+    with pytest.raises(DirTypeError):
+        np.testing.assert_array_almost_equal(windto.get(gp.wind.WindDirTo, dir_type='from'),180)
     np.testing.assert_array_almost_equal(windto.get(gp.wind.WindDirTo, dir_type='to'),0)
 
 def test_get_dir_type_grid_to(windgridto):
@@ -118,9 +124,11 @@ def test_get_dir_type_grid_to(windgridto):
 def test_get_dir_type_grid_gp_to(windgridto):
     np.testing.assert_array_almost_equal(windgridto.get(gp.wind.WindDir),180)
     np.testing.assert_array_almost_equal(windgridto.get(gp.wind.WindDir, dir_type='from'),180)
-    np.testing.assert_array_almost_equal(windgridto.get(gp.wind.WindDir, dir_type='to'),0)
+    with pytest.raises(DirTypeError):
+        np.testing.assert_array_almost_equal(windgridto.get(gp.wind.WindDir, dir_type='to'),0)
 
 def test_get_dir_type_grid_gp_opposite_to(windgridto):
     np.testing.assert_array_almost_equal(windgridto.get(gp.wind.WindDirTo),0)
-    np.testing.assert_array_almost_equal(windgridto.get(gp.wind.WindDirTo, dir_type='from'),180)
+    with pytest.raises(DirTypeError):
+        np.testing.assert_array_almost_equal(windgridto.get(gp.wind.WindDirTo, dir_type='from'),180)
     np.testing.assert_array_almost_equal(windgridto.get(gp.wind.WindDirTo, dir_type='to'),0)

@@ -5,15 +5,18 @@ def ravel_regrid(data, new_grid, new_data, verbose, **kwargs):
         new_data.proj.set_utm(data.proj.utm())
 
     for var in data.core.data_vars():
+
+        if data.get(var) is None:
+            continue
+
         # Make sure to get the reprojection rights for components
         meta = data.core.meta_parameter(var)
-        if meta.i_am() in ['x', 'y']:
+        
+        if meta is not None and meta.i_am() in ['x', 'y']:
             wrt = data.proj.crs()
         else:
             wrt = None
 
-        if data.get(var) is None:
-            continue
         if not data.is_gridded():
             new_data.set(var, data.get(var), wrt=wrt)
         else:
