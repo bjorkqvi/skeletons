@@ -237,7 +237,7 @@ class GriddedSkeleton(Skeleton):
                 else:
                     coord_str = 'lat'
                     val = y_val
-                raise SkeletonError(f"Can't select from a projected skeleton by providing only {coord_str} = {val}! Give both coordinates, or a slice.")
+                raise SkeletonError(f"Can't select from a projected skeleton by providing only {coord_str} = {val} unless the other dimension is trivial ({sliced_self.size()}! Give both coordinates or a slice.")
             else:                
                 if x_val is not None:
                     coord_str = 'x'
@@ -245,7 +245,7 @@ class GriddedSkeleton(Skeleton):
                 else:
                     coord_str = 'y'
                     val = y_val
-                raise SkeletonError(f"Can't select from a speherical skeleton by providing only {coord_str} = {val}! Give both coordinates, or a slice.")
+                raise SkeletonError(f"Can't select from a speherical skeleton by providing only {coord_str} = {val} unless the other dimension is trivial ({sliced_self.size()}! Give both coordinates or a slice.")
         
         
         # Normal nearest neighbour search using the provided single points
