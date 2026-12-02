@@ -158,6 +158,7 @@ def test_sel_one_lonlat_point_from_xy_gridded():
     grid = GriddedSkeleton(lon=(5,6,7), lat=(50,51,52))
     utm_grid = grid.proj_grid(crs=(33,'W'))
     point = utm_grid.sel(lon=6, lat=51)
+
     # There is a rotation etc so won't match exactly here
     np.testing.assert_almost_equal(6, point.lon(), decimal=1)
     np.testing.assert_almost_equal(51, point.lat(), decimal=1)
@@ -220,8 +221,14 @@ def test_sel_two_xy_points_from_lonlat_gridded():
     grid = GriddedSkeleton(lon=(5,6,7), lat=(50,51,52))
 
     x0, y0 = grid.ravel().x()[2], grid.ravel().y()[2:4]
-    with pytest.raises(ValueError): # 1 x and 2 y coordinates wont work
-        point = grid.sel(x=x0, y=y0)
+    point = grid.sel(x=x0, y=y0)
+    assert point.size() == (2,1)
+    x, y = point.xy()
+
+    np.testing.assert_almost_equal(x[0]-x0, 0)
+    np.testing.assert_almost_equal((y-y0)[0], 0)
+    assert np.abs(x[1]-x0) < 6000
+    assert np.abs((y-y0)[1]) < 6000
 
     x0, y0 = grid.ravel().x()[2:4], grid.ravel().y()[2:4]
     point = grid.sel(x=x0, y=y0)
@@ -247,7 +254,6 @@ def test_sel_lonlat_slice_from_xy_gridded():
     # There is a rotation etc so won't match exactly here
     np.testing.assert_almost_equal([6,6,6], point.ravel().lon(), decimal=0)
     np.testing.assert_almost_equal([50,51,52], point.ravel().lat(), decimal=1)
-
 
     point = utm_grid.sel(lon=slice(5.5,6.6), lat=51)
     assert point.size() == (1,1)

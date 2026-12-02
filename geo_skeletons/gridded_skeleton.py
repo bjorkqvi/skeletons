@@ -217,15 +217,19 @@ class GriddedSkeleton(Skeleton):
         x_slice = x if isinstance(x, slice) else None
         y_slice = y if isinstance(y, slice) else None
         x_val = x if not isinstance(x, slice) and x is not None else None
-        y_val = y if not isinstance(y, slice) and x is not None else None
+        y_val = y if not isinstance(y, slice) and y is not None else None
 
         # If given as slices, then determine those corresponding inds here
         if x_slice is not None or y_slice is not None:
-            slice_inds_x, slice_inds_y = self._determine_slice_inds(x, y, x_str, y_str, crop=crop)
-            return self.isel(**{self.core.x_str:slice_inds_x, self.core.y_str: slice_inds_y})
+            slice_inds_x, slice_inds_y = self._determine_slice_inds(x_slice, y_slice, x_str, y_str, crop=crop)
+            sliced_self = self.isel(**{self.core.x_str:slice_inds_x, self.core.y_str: slice_inds_y})
+            if x_val is None and y_val is None:
+                return sliced_self
+        else:
+            sliced_self = self
 
         # Raise proper error if single points are given, but not both (can't take only lon=6 for a projected grid)
-        if (x_val is not None and y_val is None) or (y_val is not None and x_val is None):
+        if (x_val is not None and y_val is None and sliced_self.ny()>1) or (y_val is not None and x_val is None and sliced_self.nx()>1):
             if self.core.is_projected():
                 if x_val is not None:
                     coord_str = 'lon'
@@ -243,10 +247,26 @@ class GriddedSkeleton(Skeleton):
                     val = y_val
                 raise SkeletonError(f"Can't select from a speherical skeleton by providing only {coord_str} = {val}! Give both coordinates, or a slice.")
         
+        
         # Normal nearest neighbour search using the provided single points
-        if (x_val is not None) and (y_val is not None): 
-            inds_dict = self.yank_point(**{x_str:x_val, y_str: y_val})
-            return self.isel(**{self.core.x_str:inds_dict['inds_x'], self.core.y_str: inds_dict['inds_y']})
+        # If nx=1 and we are requesting on y-point, we will just take the closest y-point of the vector
+        if x_val is None:
+            __, sliced_y = sliced_self.lonlat() if y_str == 'lat' else sliced_self.xy()
+            inds_y = np.argmin(np.abs(sliced_y - y_val))
+            return sliced_self.isel(**{self.core.y_str: inds_y})
+
+        # If ny=1 and we are requesting on x-point, we will just take the closest x-point of the vector
+        if y_val is None:
+            sliced_x, __ = sliced_self.lonlat() if x_str == 'lon' else sliced_self.xy()
+            inds_x = np.argmin(np.abs(sliced_x - x_val))
+            return sliced_self.isel(**{self.core.x_str: inds_x})
+        # In a "normal" sel for e.g. lon=[5,6] and lat=[50,51] will return a grid over those points
+        # We want to make sure that an inverse search consistently returns a grid, and not only two points
+        tempgrid = GriddedSkeleton(**{x_str:x_val, y_str:y_val})
+        x_val = tempgrid.longrid(native=True).ravel()
+        y_val = tempgrid.latgrid(native=True).ravel()
+        inds_dict = sliced_self.yank_point(**{x_str:x_val, y_str: y_val})
+        return sliced_self.isel(**{self.core.x_str:inds_dict['inds_x'], self.core.y_str: inds_dict['inds_y']})
 
 
         
@@ -254,6 +274,8 @@ class GriddedSkeleton(Skeleton):
         if crop not in ['inner', 'outer']:
             raise ValueError(f"'crop' needs to be 'outer' or 'inner', not {crop}")
 
+        kwargs = {k: list(v) if isinstance(v, tuple) else v for k, v in kwargs.items()}
+        
         # Check if we are selecting using lon/lat in cartesian or x/y in spherical. Then we must determine inds
         lon_lat_inverse_search = ('lon' in kwargs.keys() or 'lat' in kwargs.keys()) and self.core.is_projected()
         x_y_inverse_search = ('x' in kwargs.keys() or 'y' in kwargs.keys()) and not self.core.is_projected()
@@ -264,8 +286,10 @@ class GriddedSkeleton(Skeleton):
 
             # These will crash sel since inverse search is made on coordinates not in the dataset
             for var in ['x','y','lon','lat']:
-                if kwargs.get(var,'NA') != 'NA':
-                    del kwargs[var]
+                try:
+                   del kwargs[var]
+                except KeyError:
+                    pass
         else:
             data = self
 
