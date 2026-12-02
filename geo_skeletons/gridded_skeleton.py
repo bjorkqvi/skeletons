@@ -218,11 +218,13 @@ class GriddedSkeleton(Skeleton):
         y_slice = y if isinstance(y, slice) else None
         x_val = x if not isinstance(x, slice) and x is not None else None
         y_val = y if not isinstance(y, slice) and x is not None else None
-        
+
+        # If given as slices, then determine those corresponding inds here
         if x_slice is not None or y_slice is not None:
             slice_inds_x, slice_inds_y = self._determine_slice_inds(x, y, x_str, y_str, crop=crop)
             return self.isel(**{self.core.x_str:slice_inds_x, self.core.y_str: slice_inds_y})
 
+        # Raise proper error if single points are given, but not both (can't take only lon=6 for a projected grid)
         if (x_val is not None and y_val is None) or (y_val is not None and x_val is None):
             if self.core.is_projected():
                 if x_val is not None:
@@ -241,10 +243,9 @@ class GriddedSkeleton(Skeleton):
                     val = y_val
                 raise SkeletonError(f"Can't select from a speherical skeleton by providing only {coord_str} = {val}! Give both coordinates, or a slice.")
         
-
-
+        # Normal nearest neighbour search using the provided single points
         if (x_val is not None) and (y_val is not None): 
-            inds_dict = self.yank_point(**{self.core.x_str:x_val, self.core.y_str: y_val})
+            inds_dict = self.yank_point(**{x_str:x_val, y_str: y_val})
             return self.isel(**{self.core.x_str:inds_dict['inds_x'], self.core.y_str: inds_dict['inds_y']})
 
 
@@ -325,6 +326,7 @@ class GriddedSkeleton(Skeleton):
 
         name = name or self.name + x_str + y_str
         new_grid = create_new_grid(coord_dict, crs=crs, name=name, **kwargs)
+
         if crop == 'inner':
             xgrid = new_grid.xgrid(crs=self.proj.crs())
             ygrid = new_grid.ygrid(crs=self.proj.crs())
