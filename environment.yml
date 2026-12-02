@@ -11,6 +11,5 @@ dependencies:
   - utm
   - pyproj
   - geopy
-  - pylint
   - dask
-  - geo-parameters >=0.10.0
+  - geo-parameters >=0.12.6

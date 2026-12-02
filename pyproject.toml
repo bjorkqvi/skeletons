@@ -1,9 +1,13 @@
+[build-system]
+requires = ["flit_core>=3.8,<4"]
+build-backend = "flit_core.buildapi"
+
 [project]
 name = "geo-skeletons"
 version = "0.21.1"
 description = "Easily extended way to build classes for structured and unstructured geophysical data."
 authors = [ { name = "Jan-Victor Björkqvist", email = "janvb@met.no" } ]
-dependencies = [ "numpy", "scipy", "xarray", "pandas", "utm", "geopy", "dask", "pyproj", "geo-parameters>=0.10.0" ]
+dependencies = [ "numpy", "scipy", "xarray", "pandas", "utm", "geopy", "dask", "pyproj", "geo-parameters>=0.12.6" ]
 requires-python = ">=3.9"
 readme = "README.md"
 license = {file = "LICENSE"}
