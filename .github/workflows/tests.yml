@@ -20,31 +20,32 @@ jobs:
         os: ["ubuntu", "macos", "windows"]
         python-version: [ '3.9', '3.10', '3.11', '3.12', '3.13', '3.14' ]
     steps:
-      - uses: actions/checkout@v4
-      - uses: conda-incubator/setup-miniconda@v3
+      - uses: actions/checkout@v6
+      - uses: conda-incubator/setup-miniconda@v4
         with:
           environment-file: environment.yml
           python-version: ${{ matrix.python-version }}
           miniforge-version: latest
           miniforge-variant: Miniforge3
+          conda-remove-defaults: true
       - name: Run tests
         run: |
           conda activate test
+          python -m pip install -e .
           pytest -vs --log-cli-level=debug
 
-      - name: Build wheels
-        if: matrix.python-version == '3.9' && matrix.os == 'ubuntu'
+      - name: Build distributions
+        if: matrix.python-version == '3.11' && matrix.os == 'ubuntu'
         run: |
           conda activate test
           mamba install -c conda-forge flit
-          git status
-          flit build --format sdist
+          flit build
 
-      - name: Upload wheels
-        if: matrix.python-version == '3.9' && matrix.os == 'ubuntu'
-        uses: actions/upload-artifact@v4
+      - name: Upload distributions
+        if: matrix.python-version == '3.11' && matrix.os == 'ubuntu'
+        uses: actions/upload-artifact@v7
         with:
-          name: wheels
+          name: dist
           path: dist
 
   release:
@@ -53,21 +54,17 @@ jobs:
     if: "startsWith(github.ref, 'refs/tags/')"
     needs: [ tests ]
     steps:
-      - uses: actions/download-artifact@v4.1.7
+      - uses: actions/setup-python@v7
         with:
-          name: wheels
-      - uses: conda-incubator/setup-miniconda@v3
+          python-version: '3.11'
+      - uses: actions/download-artifact@v8
         with:
-          python-version: '3.9'
-          miniforge-version: latest
-          miniforge-variant: Miniforge3
-      - name: Publish to PyPi
+          name: dist
+          path: dist
+      - name: Publish to PyPI
         env:
           TWINE_USERNAME: __token__
           TWINE_PASSWORD: ${{ secrets.PYPI_PASSWORD }}
         run: |
-          pip install typing-extensions
-          pip install --upgrade setuptools wheel twine
-          pip install --upgrade pkginfo
-          pip install -U packaging
-          twine upload --skip-existing *
+          python -m pip install --upgrade pip twine
+          twine upload --skip-existing dist/*
