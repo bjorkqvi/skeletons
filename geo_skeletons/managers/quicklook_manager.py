@@ -346,12 +346,12 @@ class QuickLookManager:
             wrt, sparse, True, coastline, res,
             compare_colors, compare_markers, compare_sizes, compare_labels,t=0
         )
-        if number_of_sliders == 0:
-            plt.show()
+        if self.controls_ax is None:
+            if show:
+                plt.show()
             self.cleanup()
             return
        # Horizontal time slider placed inside the controls_ax bbox
-
         bb = self.controls_ax.get_position()   # bbox in figure coords
         left = bb.x0 + 0.12 * bb.width
         width = 0.76 * bb.width
@@ -390,6 +390,7 @@ class QuickLookManager:
         btn_next.on_clicked(lambda e: self.bottom_slider.set_val(
             min(int(self.bottom_slider.val) + 1, int(self.bottom_slider.valmax))
         ))
+
 
         # Left vertical slider (if reserved)
         if self.left_slider_ax is not None:
@@ -511,14 +512,15 @@ class QuickLookManager:
 
 
         
-        self.bottom_slider.on_changed(on_slider)
+        if self.controls_ax is not None:
+            self.bottom_slider.on_changed(on_slider)
         if self.left_slider_ax is not None:
             self.left_slider.on_changed(on_slider)
         if self.right_slider_ax is not None:
             self.right_slider.on_changed(on_slider)
 
-
-        plt.show()
+        if show:
+            plt.show()
         self.cleanup()
     
     def ql_main(self, proj, compare: "Skeleton", contour: bool , mag: bool, dir: bool, arrows: bool, arrow_vars: dict[str, str], wrt: Optional[str], sparse: bool, show: bool, coastline: bool, res: str, compare_colors: list[str], compare_markers: list[str], compare_sizes: list[float], compare_labels:list[str], t:int, val1=int, val2=int):
@@ -544,6 +546,8 @@ class QuickLookManager:
             xlim, ylim = self.plot_compare_grids(compare, proj, compare_colors, compare_markers, compare_sizes, compare_labels)
             xl = self.ax[0].get_xlim()
             yl = self.ax[0].get_ylim()
+            xlim = xlim or xl
+            ylim = ylim or yl
             xlim = [np.minimum(xlim[0], xl[0]), np.maximum(xlim[1], xl[1])]
             ylim = [np.minimum(ylim[0], yl[0]), np.maximum(ylim[1], yl[1])]
             self.ax[0].set_xlim(xlim)
