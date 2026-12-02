@@ -3512,7 +3512,7 @@ class Skeleton:
 
 
         if self.core.is_cartesian():
-            crs_to_use = [self.proj.crs()]
+            crs_to_use = [self.proj.crs()] * len(lon)
         else:
             crs_to_use = [None] * len(lon)
             for n, (lo, la) in enumerate(zip(lon, lat)):
