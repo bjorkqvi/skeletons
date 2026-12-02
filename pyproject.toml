@@ -13,5 +13,5 @@ readme = "README.md"
 license = {file = "LICENSE"}
 
 [project.urls]
-repository = "http://github.com/bjorkqvi/skeletons"
+repository = "https://github.com/bjorkqvi/skeletons"
 

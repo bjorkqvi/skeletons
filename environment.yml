@@ -1,4 +1,4 @@
-name: skeletons
+name: geo-skeletons
 channels:
   - conda-forge
 dependencies:
@@ -13,3 +13,4 @@ dependencies:
   - geopy
   - dask
   - geo-parameters >=0.12.6
+  - pytest
